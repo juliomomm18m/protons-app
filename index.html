@@ -3065,113 +3065,68 @@ window.render = function render(){
 }
 
 function rDash(){
-  let baseOrdDash = orders;
-  if(userProfile && userProfile.role==="tecnico") baseOrdDash=orders.filter(o=>o.team===userProfile.team);
-  else if(userProfile && userProfile.role==="ajudante") baseOrdDash=orders.filter(o=>o.helper===userProfile.name);
-  const tot=baseOrdDash.length,w=baseOrdDash.filter(o=>o.status==="Aguardando").length;
-  const ip=baseOrdDash.filter(o=>o.status==="Em Andamento").length,dn=baseOrdDash.filter(o=>o.status==="Concluída").length;
-  const cr=baseOrdDash.filter(o=>o.priority==="Crítica"&&o.status!=="Concluída").length;
-  let h=`<div class="g5">`;
-  for(const[l,v,c,i] of[["Total OS",tot,"#1A2C7A","📋"],["Aguardando",w,"#8A95A8","⏳"],["Em Andamento",ip,"#1E6FBF","⚙️"],["Concluídas",dn,"#1A9E4A","✅"],["Críticas",cr,"#E03030","🚨"]]){
-    h+=`<div class="card" style="border-top:3px solid ${c}"><div style="font-size:24px;margin-bottom:8px">${i}</div><div style="font-size:32px;font-weight:800;color:${c};font-family:JetBrains Mono,monospace;line-height:1">${v}</div><div style="font-size:11px;color:#8A95A8;text-transform:uppercase;letter-spacing:.8px;margin-top:6px;font-weight:600">${l}</div></div>`;
-  }
-  // Financial block — admin only
-  if(isAdmin()){
-    const contratoClients = clientes.filter(c=>c.ctype==="contrato"&&c.monthly);
-    const aluguelClients  = clientes.filter(c=>c.ctype==="aluguel"&&c.monthly);
-    const totalContrato   = contratoClients.reduce((s,c)=>s+(c.monthly||0),0);
-    const totalAluguel    = aluguelClients.reduce((s,c)=>s+(c.monthly||0),0);
-    const totalMensal     = totalContrato + totalAluguel;
-    const today3 = new Date();
-    const currentMonth3 = today3.getFullYear()+"-"+p(today3.getMonth()+1);
-    const paidCount = clientes.filter(c=>(c.ctype==="contrato"||c.ctype==="aluguel")&&c.monthly&&(c.payments||{})[currentMonth3]).length;
-    const totalClients = contratoClients.length + aluguelClients.length;
-    h+=`<div onclick="setView('clientes')" style="background:linear-gradient(135deg,#1A2C7A,#1E6FBF);border-radius:12px;padding:12px;margin-bottom:16px;cursor:pointer;width:100%;box-sizing:border-box;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <div style="font-size:11px;color:rgba(255,255,255,.7);font-weight:700;text-transform:uppercase;letter-spacing:.8px;">&#128176; Receita Recorrente Mensal</div>
-        <div style="font-size:10px;color:rgba(255,255,255,.5);">Ver clientes &#8594;</div>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:100%;">
-        <div style="background:rgba(255,255,255,.12);border-radius:9px;padding:12px;text-align:center;">
-          <div style="font-size:10px;color:rgba(255,255,255,.7);margin-bottom:4px;text-transform:uppercase;">Total Mensal</div>
-          <div style="font-size:20px;font-weight:800;color:#fff;font-family:'JetBrains Mono',monospace;">R$ ${totalMensal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-        </div>
-        <div style="background:rgba(255,255,255,.12);border-radius:9px;padding:12px;text-align:center;">
-          <div style="font-size:10px;color:rgba(255,255,255,.7);margin-bottom:4px;text-transform:uppercase;">Contratos</div>
-          <div style="font-size:20px;font-weight:800;color:#fff;font-family:'JetBrains Mono',monospace;">R$ ${totalContrato.toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-          <div style="font-size:10px;color:rgba(255,255,255,.6);margin-top:2px">${contratoClients.length} cliente(s)</div>
-        </div>
-        <div style="background:rgba(255,255,255,.12);border-radius:9px;padding:12px;text-align:center;">
-          <div style="font-size:10px;color:rgba(255,255,255,.7);margin-bottom:4px;text-transform:uppercase;">Alugueis</div>
-          <div style="font-size:20px;font-weight:800;color:#fff;font-family:'JetBrains Mono',monospace;">R$ ${totalAluguel.toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-          <div style="font-size:10px;color:rgba(255,255,255,.6);margin-top:2px">${aluguelClients.length} cliente(s)</div>
-        </div>
-        <div style="background:rgba(255,255,255,.12);border-radius:9px;padding:12px;text-align:center;">
-          <div style="font-size:10px;color:rgba(255,255,255,.7);margin-bottom:4px;text-transform:uppercase;">Pagos este mes</div>
-          <div style="font-size:20px;font-weight:800;color:${paidCount===totalClients&&totalClients>0?"#34D399":"#FCD34D"};font-family:'JetBrains Mono',monospace;">${paidCount}/${totalClients}</div>
-          <div style="font-size:10px;color:rgba(255,255,255,.6);margin-top:2px">${totalClients>0?totalClients-paidCount+" pendente(s)":"Nenhum contrato"}</div>
-        </div>
-      </div>
-      ${totalMensal===0?`<div style="margin-top:10px;text-align:center;font-size:11px;color:rgba(255,255,255,.4);">Cadastre clientes com contrato ou aluguel para ver a receita</div>`:""}
+  let base = orders;
+  if(userProfile && userProfile.role==="tecnico") base=orders.filter(o=>o.team===userProfile.team);
+  else if(userProfile && userProfile.role==="ajudante") base=orders.filter(o=>o.helper===userProfile.name);
+
+  const tsMs = ts => (ts&&ts.toMillis)?ts.toMillis():0;
+  const bySched = (a,b)=>((a.scheduledDate||"9999")+(a.scheduledStart||"")).localeCompare((b.scheduledDate||"9999")+(b.scheduledStart||""));
+
+  const aguard  = base.filter(o=>o.status==="Aguardando").sort(bySched);
+  const andam   = base.filter(o=>o.status==="Em Andamento").sort(bySched);
+  const crit    = base.filter(o=>o.priority==="Crítica"&&o.status!=="Concluída"&&o.status!=="Cancelada")
+                      .sort((a,b)=>tsMs(a.createdAt)-tsMs(b.createdAt));
+
+  const groups = [
+    {title:"Aguardando",   icon:"⏳", color:"#8A95A8", items:aguard, click:"window.fSt='Aguardando';window.fPr='Todas';setView('ordens')"},
+    {title:"Em Andamento", icon:"⚙️", color:"#1E6FBF", items:andam,  click:"window.fSt='Em Andamento';window.fPr='Todas';setView('ordens')"},
+    {title:"Críticas",     icon:"🚨", color:"#E03030", items:crit,   click:"window.fSt='Todos';window.fPr='Crítica';setView('ordens')"}
+  ];
+  const cols = window.innerWidth<=768 ? "1fr" : "repeat(3,1fr)";
+  const today = tstr();
+
+  // Contadores
+  let h = `<div style="display:grid;grid-template-columns:${cols};gap:12px;margin-bottom:18px;">`;
+  for(const g2 of groups){
+    h += `<div class="card" onclick="${g2.click}" title="Ver na aba Ordens" style="border-top:3px solid ${g2.color};cursor:pointer;">
+      <div style="font-size:24px;margin-bottom:8px">${g2.icon}</div>
+      <div style="font-size:34px;font-weight:800;color:${g2.color};font-family:JetBrains Mono,monospace;line-height:1">${g2.items.length}</div>
+      <div style="font-size:11px;color:#8A95A8;text-transform:uppercase;letter-spacing:.8px;margin-top:6px;font-weight:600">${g2.title}</div>
     </div>`;
   }
+  h += `</div>`;
 
-  // Solicitacoes alert
-  if(isGestorOrAdmin()){
-    const pendSol = solicitacoes.filter(s=>s.status==="pendente");
-    if(pendSol.length>0){
-      h+=`<div onclick="openSolPanel()" style="background:#FFFAEE;border:2px solid #E8A000;border-radius:12px;padding:14px 18px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
-        <div style="display:flex;align-items:center;gap:12px">
-          <div style="font-size:28px">&#128203;</div>
-          <div><div style="font-size:14px;font-weight:800;color:#E8A000">${pendSol.length} solicitacao(oes) aguardando</div>
-          <div style="font-size:11px;color:#8A95A8;margin-top:2px">Clique para ver e converter em OS</div></div>
+  // Listas
+  h += `<div style="display:grid;grid-template-columns:${cols};gap:12px;margin-bottom:20px;">`;
+  for(const g2 of groups){
+    h += `<div class="card" style="overflow:hidden;min-width:0;border-top:3px solid ${g2.color};">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="font-size:12px;font-weight:700;color:${g2.color};">${g2.icon} ${g2.title}</div>
+        <span style="font-size:10px;font-weight:700;color:#8A95A8;">${g2.items.length} OS</span>
+      </div>
+      <div style="max-height:440px;overflow-y:auto;">`;
+    if(!g2.items.length){
+      h += `<div style="font-size:12px;color:#8A95A8;text-align:center;padding:18px 0">Nenhuma OS</div>`;
+    }
+    for(const o of g2.items){
+      const t = TEAMS[o.team], pc = gpc(o.priority);
+      const late = o.scheduledDate && o.scheduledDate < today && o.status==="Aguardando";
+      const dt = o.scheduledDate
+        ? o.scheduledDate.split("-").reverse().slice(0,2).join("/") + (o.scheduledStart?" "+o.scheduledStart:"")
+        : "Sem data";
+      h += `<div data-fn="detail" data-id="${o.id}" style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #EEE;cursor:pointer;">
+        <span style="font-size:14px">${pc.i}</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12px;font-weight:600;color:#1A2340;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.client||""}</div>
+          <div style="font-size:10px;color:#8A95A8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.osNumber||""} · ${o.service||""}${t?` <span style="color:${t.color}">· ${t.tech}</span>`:` · <span style="color:#E03030">sem técnico</span>`}</div>
         </div>
-        <div style="font-size:12px;font-weight:700;color:#E8A000;background:#fff;padding:6px 14px;border-radius:8px;border:1px solid #F0DCA0;">Ver &#8594;</div>
+        <div style="font-size:10px;font-family:JetBrains Mono,monospace;white-space:nowrap;color:${late?"#E03030":"#8A95A8"};font-weight:${late?"700":"400"}">${late?"⚠ ":""}${dt}</div>
       </div>`;
     }
+    h += `</div></div>`;
   }
-
-  h+=`</div><div class="sttl">Técnicos</div><div style="display:grid;grid-template-columns:${window.innerWidth<=768?'1fr':'repeat(2,1fr)'};gap:12px;margin-bottom:14px;">`;
-  for(const[id,t] of Object.entries(TEAMS)){
-    const act=orders.filter(o=>o.team===id&&o.status==="Em Andamento").length;
-    const tot2=orders.filter(o=>o.team===id).length;
-    const chObj=orders.find(o=>o.team===id&&o.status==="Em Andamento"&&o.helper);
-    h+=`<div class="card" style="border-top:3px solid ${t.color}"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div>
-      <div style="font-size:15px;font-weight:700;color:${t.color}">👷 ${t.tech}</div>
-      ${chObj?`<div style="font-size:11px;color:#8A95A8;margin-top:4px">🔧 c/ <span style="color:#E8A000;font-weight:700">${chObj.helper}</span></div>`:""}
-    </div><div style="text-align:right"><div style="font-size:28px;font-weight:800;color:${t.color};font-family:JetBrains Mono,monospace;line-height:1">${act}</div><div style="font-size:10px;color:#8A95A8;margin-top:2px">em campo</div></div></div>
-    <div style="background:#DDE1EC;border-radius:4px;height:5px;margin-top:12px"><div style="height:100%;border-radius:4px;background:${t.color};width:${tot2?Math.min(act/3*100,100):0}%"></div></div>
-    <div style="font-size:11px;color:#8A95A8;margin-top:6px">${tot2} OS atribuídas</div></div>`;
-  }
-  h+=`</div><div class="sttl">Ajudantes</div><div class="g2">`;
-  for(const hh of["Tiago"]){
-    const act=orders.filter(o=>o.helper===hh&&o.status==="Em Andamento").length;
-    const pend=orders.filter(o=>o.helper===hh&&o.status==="Aguardando").length;
-    let ct=null;
-    for(const[id,t] of Object.entries(TEAMS)){if(orders.find(o=>o.helper===hh&&o.status==="Em Andamento"&&o.team===id))ct=t.name;}
-    h+=`<div class="card" style="border-left:4px solid #E8A000;display:flex;justify-content:space-between;align-items:center">
-      <div><div style="font-size:15px;font-weight:700;color:#E8A000">🔧 ${hh}</div>
-      ${ct?`<div style="font-size:12px;color:#8A95A8;margin-top:4px">Em campo com <span style="color:#1A2C7A;font-weight:600">${ct}</span></div>`:`<div style="font-size:12px;color:#1A9E4A;font-weight:600;margin-top:4px">✓ Disponível</div>`}
-      <div style="font-size:11px;color:#8A95A8;margin-top:3px">${pend} aguardando</div></div>
-      <div style="text-align:right"><div style="font-size:28px;font-weight:800;color:${act>0?"#E8A000":"#CBD0DC"};font-family:JetBrains Mono,monospace;line-height:1">${act}</div><div style="font-size:10px;color:#8A95A8;margin-top:2px">ativo(s)</div></div></div>`;
-  }
-  h+=`</div><div style="display:grid;grid-template-columns:${window.innerWidth<=768?"1fr":"repeat(2,1fr)"};gap:12px;margin-bottom:20px;">`;
-  const critO=orders.filter(o=>(o.priority==="Crítica"||o.priority==="Alta")&&o.status!=="Concluída").slice(0,5);
-  const waitO=orders.filter(o=>o.status==="Aguardando").sort((a,b)=>((a.createdAt&&a.createdAt.toMillis)?a.createdAt.toMillis():0)-((b.createdAt&&b.createdAt.toMillis)?b.createdAt.toMillis():0)).slice(0,5);
-  for(const[title,items] of[["🚨 Críticas & Alta",critO],["⏳ Aguardando Mais Tempo",waitO]]){
-    h+=`<div class="card" style="overflow:hidden;min-width:0"><div style="font-size:11px;font-weight:700;margin-bottom:10px">${title}</div>`;
-    if(!items.length)h+=`<div style="font-size:12px;color:#8A95A8;text-align:center;padding:18px 0">Nenhum item</div>`;
-    for(const o of items){
-      const t=TEAMS[o.team],pc=gpc(o.priority);
-      h+=`<div data-fn="goto" data-id="${o.id}" style="display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #EEE;cursor:pointer;border-radius:6px;transition:background .15s" onmouseover="this.style.background='#F5F7FA'" onmouseout="this.style.background=''">
-        <span style="font-size:14px">${pc.i}</span>
-        <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.client||""}</div>
-        <div style="font-size:10px;color:#8A95A8">${o.osNumber||""} · ${o.service||""}${t?` <span style="color:${t.color}">· ${t.tech}</span>`:""}</div></div>
-        <div style="font-size:10px;font-family:JetBrains Mono,monospace;color:#8A95A8">${ago(o.createdAt)}</div></div>`;
-    }
-    h+=`</div>`;
-  }
-  return h+`</div>`;
+  h += `</div>`;
+  return h;
 }
 
 function rOrdens(){
@@ -3833,6 +3788,8 @@ function checkOSNotifications(){
     }
     prevOrderStatuses[o.id] = o.status;
   });
+}
+
 // Initialize on load
 updateNotifBadge();
 
@@ -4117,6 +4074,11 @@ window.rRelatorios = function rRelatorios(){
 
   h+="</div>";
 
+  // Chart 6: Total x Concluídas por mês
+  h+="<div style='background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:24px'>";
+  h+="<div style='font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text2);margin-bottom:12px;letter-spacing:.8px'>📊 OS por Mês — Total × Concluídas (últimos 12 meses)</div>";
+  h+="<canvas id='chart-os-mensal' height='110'></canvas></div>";
+
   // Chart 5: KM por técnico
   h+="<div style='background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:24px'>";
   h+="<div style='font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text2);margin-bottom:12px;letter-spacing:.8px'>🚗 KM Rodado por Técnico</div>";
@@ -4329,7 +4291,45 @@ window.initRelCharts = function initRelCharts(){
       }}
     });
   }
-}
+
+  // 6. OS por mês — Total x Concluídas (últimos 12 meses)
+  var ctx6 = document.getElementById("chart-os-mensal");
+  if(ctx6){
+    var mLabels=[], mTotal=[], mDone=[];
+    var now6=new Date();
+    var monthKey=function(ts, ds){
+      if(ds) return ds.slice(0,7);
+      if(ts && ts.toDate){ var d=ts.toDate(); return d.getFullYear()+"-"+(d.getMonth()+1<10?"0":"")+(d.getMonth()+1); }
+      return null;
+    };
+    for(var m6=11;m6>=0;m6--){
+      var d6=new Date(now6.getFullYear(),now6.getMonth()-m6,1);
+      var key6=d6.getFullYear()+"-"+(d6.getMonth()+1<10?"0":"")+(d6.getMonth()+1);
+      mLabels.push(d6.toLocaleDateString("pt-BR",{month:"short",year:"2-digit"}));
+      // Total: OS do mês (pela data agendada; sem data, pela criação), exceto canceladas
+      mTotal.push(orders.filter(function(o){
+        return o.status!=="Cancelada" && monthKey(o.createdAt, o.scheduledDate)===key6;
+      }).length);
+      // Concluídas: pelo dia em que o serviço terminou (último registro de execução)
+      mDone.push(orders.filter(function(o){
+        if(o.status!=="Concluída") return false;
+        var lx=(o.execLog||[]).filter(function(e){return e.date&&e.end;});
+        var dt = lx.length ? lx[lx.length-1].date : (o.scheduledDate||null);
+        return monthKey(o.createdAt, dt)===key6;
+      }).length);
+    }
+    _chartInstances['osMensal'] = new Chart(ctx6,{
+      type:"bar",
+      data:{labels:mLabels,datasets:[
+        {label:"Total de OS",data:mTotal,backgroundColor:"#1E6FBF",borderRadius:6,borderWidth:0},
+        {label:"Concluídas",data:mDone,backgroundColor:"#1A9E4A",borderRadius:6,borderWidth:0}
+      ]},
+      options:{responsive:true,plugins:{legend:{position:"bottom"}},scales:{
+        y:{beginAtZero:true,ticks:{precision:0},grid:{color:"rgba(0,0,0,.05)"}},
+        x:{grid:{display:false}}
+      }}
+    });
+  }
 
   // 5. KM por técnico
   var ctx5 = document.getElementById("chart-km");
