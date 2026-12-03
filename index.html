@@ -3110,6 +3110,7 @@ function rDash(){
     }
     for(const o of g2.items){
       const t = TEAMS[o.team], pc = gpc(o.priority);
+      const espera = o.status==="Aguardando" ? diasEsperando(o) : null;
       const late = o.scheduledDate && o.scheduledDate < today && o.status==="Aguardando";
       const dt = o.scheduledDate
         ? o.scheduledDate.split("-").reverse().slice(0,2).join("/") + (o.scheduledStart?" "+o.scheduledStart:"")
@@ -3118,7 +3119,7 @@ function rDash(){
         <span style="font-size:14px">${pc.i}</span>
         <div style="flex:1;min-width:0">
           <div style="font-size:12px;font-weight:600;color:#1A2340;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.client||""}</div>
-          <div style="font-size:10px;color:#8A95A8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.osNumber||""} · ${o.service||""}${t?` <span style="color:${t.color}">· ${t.tech}</span>`:` · <span style="color:#E03030">sem técnico</span>`}</div>
+          <div style="font-size:10px;color:#8A95A8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.osNumber||""} · ${o.service||""}${t?` <span style="color:${t.color}">· ${t.tech}</span>`:` · <span style="color:#E03030">sem técnico</span>`}${espera!==null&&espera>PRAZO_DIAS_UTEIS?` · <span style="color:#E03030;font-weight:700">⏱ ${espera} dias úteis</span>`:""}</div>
         </div>
         <div style="font-size:10px;font-family:JetBrains Mono,monospace;white-space:nowrap;color:${late?"#E03030":"#8A95A8"};font-weight:${late?"700":"400"}">${late?"⚠ ":""}${dt}</div>
       </div>`;
@@ -3601,6 +3602,55 @@ window.openMapPicker = function(target){
 };
 
 
+// ── PRAZO DE ATENDIMENTO (dias úteis) ───────────────────────────────────
+const PRAZO_DIAS_UTEIS = 7;
+
+// Dias úteis (seg–sex) decorridos depois de d0 até d1, inclusive d1
+function diasUteisEntre(d0, d1){
+  var a = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+  var b = new Date(d1.getFullYear(), d1.getMonth(), d1.getDate());
+  if(b <= a) return 0;
+  var n = 0, cur = new Date(a);
+  while(cur < b){
+    cur.setDate(cur.getDate() + 1);
+    var w = cur.getDay();
+    if(w !== 0 && w !== 6) n++;
+  }
+  return n;
+}
+function osAbertura(o){
+  if(o.createdAt && o.createdAt.toDate) return o.createdAt.toDate();
+  if(o.createdAt && o.createdAt.seconds) return new Date(o.createdAt.seconds * 1000);
+  return null;
+}
+function osPrimeiroAtendimento(o){
+  var ds = (o.execLog || []).filter(function(x){ return x.date && x.start; }).map(function(x){ return x.date; }).sort();
+  return ds.length ? new Date(ds[0] + "T12:00:00") : null;
+}
+// Dias úteis que uma OS aguardando está esperando desde a abertura
+function diasEsperando(o){
+  var a = osAbertura(o);
+  return a ? diasUteisEntre(a, new Date()) : null;
+}
+
+// OS aguardando há mais de PRAZO_DIAS_UTEIS dias úteis vira Crítica (só gestor/admin grava)
+var _escalando = {};
+function autoEscalarCriticas(){
+  if(!isGestorOrAdmin()) return;
+  orders.forEach(function(o){
+    if(o.status !== "Aguardando" || o.priority === "Crítica" || _escalando[o.id]) return;
+    var d = diasEsperando(o);
+    if(d === null || d <= PRAZO_DIAS_UTEIS) return;
+    _escalando[o.id] = true;
+    updateDoc(doc(db, "ordens", o.id), {
+      priority: "Crítica",
+      autoCritica: true,
+      prioridadeAnterior: o.priority || "Média",
+      criticaEm: tstr()
+    }).catch(function(err){ console.error("Auto-crítica:", err); delete _escalando[o.id]; });
+  });
+}
+
 onAuthStateChanged(auth, user => {
   if (user) {
     currentUser = user;
@@ -3657,6 +3707,7 @@ onAuthStateChanged(auth, user => {
     unsubOrders = onSnapshot(col, snap => {
       orders = snap.docs.map(d=>({id:d.id,...d.data()}));
       if(typeof checkOSNotifications==="function") checkOSNotifications();
+      autoEscalarCriticas();
       render();
     });
     if (unsubSol) unsubSol();
@@ -4007,6 +4058,55 @@ window.rRelatorios = function rRelatorios(){
   h+="<div style='background:linear-gradient(135deg,#1A2C7A,#1E6FBF);border-radius:12px;padding:16px;text-align:center'><div style='font-size:10px;color:rgba(255,255,255,.7);text-transform:uppercase;font-weight:700;margin-bottom:6px'>Total Horas</div><div style='font-size:28px;font-weight:800;color:#fff;font-family:JetBrains Mono,monospace'>"+m2s(atm)+"</div></div>";
   h+="<div style='background:#fff;border:1px solid #DDE1EC;border-radius:12px;padding:16px;text-align:center'><div style='font-size:10px;color:#8A95A8;text-transform:uppercase;font-weight:700;margin-bottom:6px'>OS Realizadas</div><div style='font-size:28px;font-weight:800;color:#1A2C7A;font-family:JetBrains Mono,monospace'>"+aos+"</div></div>";
   h+="<div style='background:#fff;border:1px solid #DDE1EC;border-radius:12px;padding:16px;text-align:center'><div style='font-size:10px;color:#8A95A8;text-transform:uppercase;font-weight:700;margin-bottom:6px'>Valor Sugerido</div><div style='font-size:22px;font-weight:800;color:#1A9E4A;font-family:JetBrains Mono,monospace'>R$ "+atv.toLocaleString("pt-BR",{minimumFractionDigits:2})+"</div></div>";
+  h+="</div>";
+
+  // ── TEMPO ATÉ O ATENDIMENTO ─────────────────────────────────────────────
+  var _fTech = function(o){ if(tf==="todos") return true; if(TEAMS[tf]) return o.team===tf; return o.helper===tf; };
+  var atend = [];
+  orders.forEach(function(o){
+    if(!_fTech(o)) return;
+    var ab = osAbertura(o), pa = osPrimeiroAtendimento(o);
+    if(!ab || !pa || pa < s || pa > e) return;
+    atend.push({o:o, d:diasUteisEntre(ab, pa)});
+  });
+  var nAt = atend.length;
+  var mediaEsp = nAt ? atend.reduce(function(a,x){ return a + x.d; },0) / nAt : 0;
+  var atras = atend.filter(function(x){ return x.d > PRAZO_DIAS_UTEIS; });
+  var pctPrazo = nAt ? Math.round((nAt - atras.length) / nAt * 100) : 0;
+  var atrasoMedio = atras.length ? atras.reduce(function(a,x){ return a + (x.d - PRAZO_DIAS_UTEIS); },0) / atras.length : 0;
+  var fila = orders.filter(function(o){ return o.status==="Aguardando" && _fTech(o) && (diasEsperando(o)||0) > PRAZO_DIAS_UTEIS; });
+  var filaMedia = fila.length ? fila.reduce(function(a,o){ return a + diasEsperando(o); },0) / fila.length : 0;
+  var f1 = function(n){ return (Math.round(n*10)/10).toLocaleString("pt-BR"); };
+  var corPrazo = !nAt ? "#8A95A8" : pctPrazo>=80 ? "#1A9E4A" : pctPrazo>=60 ? "#E8A000" : "#E03030";
+  h+="<div style='background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:24px'>";
+  h+="<div style='font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text2);margin-bottom:4px;letter-spacing:.8px'>⏱ Tempo até o atendimento</div>";
+  h+="<div style='font-size:11px;color:#8A95A8;margin-bottom:14px'>Dias úteis entre a abertura da OS e o primeiro dia de atendimento · prazo de "+PRAZO_DIAS_UTEIS+" dias úteis · "+nAt+" OS atendidas no período</div>";
+  h+="<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px'>";
+  [
+    ["Tempo médio de espera", nAt ? f1(mediaEsp)+" d" : "—", "dias úteis até atender", "#1E6FBF"],
+    ["Dentro do prazo", nAt ? pctPrazo+"%" : "—", (nAt-atras.length)+" de "+nAt+" OS", corPrazo],
+    ["Atraso médio", atras.length ? f1(atrasoMedio)+" d" : "0 d", atras.length+" OS passaram do prazo", "#E03030"],
+    ["Fora do prazo agora", String(fila.length), fila.length ? "esperando em média "+f1(filaMedia)+" d úteis" : "nenhuma OS atrasada", "#E8A000"]
+  ].forEach(function(k){
+    h+="<div style='background:#F8F9FC;border:1px solid #DDE1EC;border-radius:10px;padding:12px;text-align:center'>";
+    h+="<div style='font-size:10px;color:#8A95A8;text-transform:uppercase;font-weight:700;margin-bottom:6px'>"+k[0]+"</div>";
+    h+="<div style='font-size:24px;font-weight:800;color:"+k[3]+";font-family:JetBrains Mono,monospace'>"+k[1]+"</div>";
+    h+="<div style='font-size:10px;color:#8A95A8;margin-top:4px'>"+k[2]+"</div></div>";
+  });
+  h+="</div>";
+  if(tf==="todos" && nAt){
+    h+="<div style='margin-top:14px;border-top:1px solid #DDE1EC;padding-top:10px'>";
+    Object.keys(TEAMS).forEach(function(tid){
+      var lst = atend.filter(function(x){ return x.o.team===tid; });
+      if(!lst.length) return;
+      var med = lst.reduce(function(a,x){ return a + x.d; },0) / lst.length;
+      var fora = lst.filter(function(x){ return x.d > PRAZO_DIAS_UTEIS; }).length;
+      h+="<div style='display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #EEE'>";
+      h+="<span style='font-size:12px;font-weight:700;color:"+TEAMS[tid].color+"'>👷 "+TEAMS[tid].tech+"</span>";
+      h+="<span style='font-size:11px;color:#8A95A8'>"+lst.length+" OS · média <b style='color:#1A2340'>"+f1(med)+" d úteis</b> · "+fora+" fora do prazo</span></div>";
+    });
+    h+="</div>";
+  }
   h+="</div>";
 
   // ── CHARTS ──────────────────────────────────────────────────────────────
