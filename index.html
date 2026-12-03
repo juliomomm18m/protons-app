@@ -420,10 +420,10 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
         <option>Monitoramento</option><option>Outros</option>
       </select></div>
       <div class="fg"><label>Status</label><select id="fst"><option>Aguardando</option><option>Em Andamento</option><option>Concluída</option><option>Cancelada</option></select></div>
-      <div class="fg"><label>Técnico <span style="color:var(--red);">*</span></label><select id="fte"><option value="">Sem equipe</option><option value="equipe1">Julio (Alpha)</option><option value="equipe2">Cleverson (Beta)</option><option value="equipe3">Rafael (Gamma)</option></select></div>
+      <div class="fg"><label>Técnico <span style="color:var(--red);">*</span></label><select id="fte"><option value="">Sem equipe</option><option value="equipe1">Julio</option><option value="equipe2">Cleverson</option></select></div>
       <div class="fg" style="grid-column:1/-1">
         <label id="hl">Ajudante</label>
-        <select id="fh"><option value="">Sem ajudante</option><option>Tiago</option><option>Ramon</option></select>
+        <select id="fh"><option value="">Sem ajudante</option><option>Tiago</option></select>
         <div id="hh" style="font-size:10px;color:#8A95A8;margin-top:4px;"></div>
       </div>
       <div style="grid-column:1/-1;background:#EEF3FF;border:1px solid #C2D0F0;border-radius:10px;padding:14px;">
@@ -884,11 +884,8 @@ const USERS = {
   "julio@protons.net.br":    { role:"admin",    name:"Julio",     team:null },
   "moacir@protons.net.br":   { role:"admin",    name:"Moacir",    team:null },
   "mateus@protons.net.br":   { role:"admin",    name:"Mateus",    team:null },
-  "erick@protons.net.br":    { role:"gestor",   name:"Erick",     team:null },
   "cleverson@equipe.protons":{ role:"tecnico",  name:"Cleverson", team:"equipe2" },
-  "rafael@equipe.protons":   { role:"tecnico",  name:"Rafael",    team:"equipe3" },
-  "tiago@equipe.protons":    { role:"ajudante", name:"Tiago",     team:null },
-  "ramon@equipe.protons":    { role:"ajudante", name:"Ramon",     team:null }
+  "tiago@equipe.protons":    { role:"ajudante", name:"Tiago",     team:null }
 };
 function isAdmin(){ return userProfile&&userProfile.role==="admin"; }
 function isGestorOrAdmin(){ return userProfile&&(userProfile.role==="admin"||userProfile.role==="gestor"); }
@@ -903,9 +900,8 @@ let calY=new Date().getFullYear(),calM=new Date().getMonth(),selDate=tstr();
 window.sortBy="priority";window.fSt="Todos";window.fTe="Todas";window.fPr="Todas";window.search="";
 
 const TEAMS={
-  equipe1:{name:"Equipe Alpha",color:"#1E6FBF",tech:"Julio"},
-  equipe2:{name:"Equipe Beta",color:"#D45A1A",tech:"Cleverson"},
-  equipe3:{name:"Equipe Gamma",color:"#1A2C7A",tech:"Rafael"}
+  equipe1:{name:"Julio",color:"#1E6FBF",tech:"Julio"},
+  equipe2:{name:"Cleverson",color:"#D45A1A",tech:"Cleverson"}
 };
 const NH=["CFTV / Câmeras","Controle de Acesso","Cerca Elétrica","Portão Automático"];
 const MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
@@ -1090,7 +1086,6 @@ window.calcRouteDistance = async function calcRouteDistance(destAddress){
 const LABOR_RATES = {
   equipe1: { base40: 120, base41: 160, per30: 80,  tech:"Julio"     },
   equipe2: { base40:  80, base41: 120, per30: 60,  tech:"Cleverson" },
-  equipe3: { base40:  60, base41:  80, per30: 40,  tech:"Rafael"    },
 };
 const HELPER_RATE_PER_HOUR = 20; // R$ per hour per helper
 
@@ -1311,8 +1306,7 @@ window.openOsDetail = function(id){
     </div>
     <div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:9px;padding:12px;">
       <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:8px;">👷 Equipe</div>
-      ${t?`<div style="font-size:13px;font-weight:700;color:${t.color}">${t.name}</div>
-      <div style="font-size:12px;font-weight:600;margin-top:2px;">👷 ${t.tech}</div>`:`<div style="font-size:12px;color:#8A95A8">Sem equipe atribuída</div>`}
+      ${t?`<div style="font-size:13px;font-weight:700;color:${t.color}">👷 ${t.tech}</div>`:`<div style="font-size:12px;color:#8A95A8">Sem equipe atribuída</div>`}
       ${o.helper?`<div style="font-size:11px;color:#E8A000;margin-top:3px;">🔧 Ajudante: ${o.helper}</div>`:""}
     </div>
   </div>`;
@@ -1963,7 +1957,7 @@ window.fchg=function(){
     sv("fp","Alta");
   }
   const lbl=g("hl"),hint=g("hh"),sel=g("fh");
-  if(req){lbl.style.color="#E8A000";hint.textContent=`Necessário — Tiago: ${hLoad("Tiago")} ativa(s) · Ramon: ${hLoad("Ramon")} ativa(s)`;sel.disabled=false;sel.style.opacity="1";}
+  if(req){lbl.style.color="#E8A000";hint.textContent=`Necessário — Tiago: ${hLoad("Tiago")} ativa(s)`;sel.disabled=false;sel.style.opacity="1";}
   else{lbl.style.color="#8A95A8";hint.textContent="Não necessário para este serviço";sel.disabled=true;sel.style.opacity=".4";sel.value="";}
 };
 window.updDur=function(){
@@ -3137,21 +3131,20 @@ function rDash(){
     }
   }
 
-  h+=`</div><div class="sttl">Técnicos</div><div style="display:grid;grid-template-columns:${window.innerWidth<=768?'1fr':'repeat(3,1fr)'};gap:12px;margin-bottom:14px;">`;
+  h+=`</div><div class="sttl">Técnicos</div><div style="display:grid;grid-template-columns:${window.innerWidth<=768?'1fr':'repeat(2,1fr)'};gap:12px;margin-bottom:14px;">`;
   for(const[id,t] of Object.entries(TEAMS)){
     const act=orders.filter(o=>o.team===id&&o.status==="Em Andamento").length;
     const tot2=orders.filter(o=>o.team===id).length;
     const chObj=orders.find(o=>o.team===id&&o.status==="Em Andamento"&&o.helper);
     h+=`<div class="card" style="border-top:3px solid ${t.color}"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div>
-      <div style="font-size:15px;font-weight:700;color:${t.color}">${t.name}</div>
-      <div style="font-size:13px;font-weight:600;margin-top:4px;color:#1A2340">👷 ${t.tech}</div>
+      <div style="font-size:15px;font-weight:700;color:${t.color}">👷 ${t.tech}</div>
       ${chObj?`<div style="font-size:11px;color:#8A95A8;margin-top:4px">🔧 c/ <span style="color:#E8A000;font-weight:700">${chObj.helper}</span></div>`:""}
     </div><div style="text-align:right"><div style="font-size:28px;font-weight:800;color:${t.color};font-family:JetBrains Mono,monospace;line-height:1">${act}</div><div style="font-size:10px;color:#8A95A8;margin-top:2px">em campo</div></div></div>
     <div style="background:#DDE1EC;border-radius:4px;height:5px;margin-top:12px"><div style="height:100%;border-radius:4px;background:${t.color};width:${tot2?Math.min(act/3*100,100):0}%"></div></div>
     <div style="font-size:11px;color:#8A95A8;margin-top:6px">${tot2} OS atribuídas</div></div>`;
   }
   h+=`</div><div class="sttl">Ajudantes</div><div class="g2">`;
-  for(const hh of["Tiago","Ramon"]){
+  for(const hh of["Tiago"]){
     const act=orders.filter(o=>o.helper===hh&&o.status==="Em Andamento").length;
     const pend=orders.filter(o=>o.helper===hh&&o.status==="Aguardando").length;
     let ct=null;
@@ -3279,7 +3272,6 @@ function rOrdens(){
       <option value="Todas" ${window.fTe==="Todas"?"selected":""}>Todas Equipes</option>
       <option value="equipe1" ${window.fTe==="equipe1"?"selected":""}>Julio</option>
       <option value="equipe2" ${window.fTe==="equipe2"?"selected":""}>Cleverson</option>
-      <option value="equipe3" ${window.fTe==="equipe3"?"selected":""}>Rafael</option>
     </select>
     <select onchange="window.fPr=this.value;window.render()" style="font-family:'Syne',sans-serif;">
       <option value="Todas" ${window.fPr==="Todas"?"selected":""}>Todas</option>
@@ -3358,7 +3350,7 @@ function rCal(){
   else {
     // Gestor/Admin filters
     if(window._calTech && window._calTech!=="todos"){
-      if(window._calTech==="Tiago"||window._calTech==="Ramon")
+      if(window._calTech==="Tiago")
         baseOrdCal=orders.filter(o=>o.helper===window._calTech);
       else
         baseOrdCal=orders.filter(o=>o.team===window._calTech);
@@ -3380,9 +3372,7 @@ function rCal(){
         <option value="todos" ${ct==="todos"?"selected":""}>👷 Todos técnicos</option>
         <option value="equipe1" ${ct==="equipe1"?"selected":""}>🔵 Julio</option>
         <option value="equipe2" ${ct==="equipe2"?"selected":""}>🟠 Cleverson</option>
-        <option value="equipe3" ${ct==="equipe3"?"selected":""}>🟣 Rafael</option>
         <option value="Tiago" ${ct==="Tiago"?"selected":""}>🟡 Tiago</option>
-        <option value="Ramon" ${ct==="Ramon"?"selected":""}>🟡 Ramon</option>
       </select>
       <select onchange="window._calStatus=this.value;render()" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-family:'Syne',sans-serif;outline:none;cursor:pointer;">
         <option value="todos" ${cs==="todos"?"selected":""}>📋 Todos status</option>
@@ -3659,7 +3649,16 @@ window.openMapPicker = function(target){
 onAuthStateChanged(auth, user => {
   if (user) {
     currentUser = user;
-    userProfile = USERS[user.email] || { role:"tecnico", name:user.email, team:null };
+    userProfile = USERS[user.email] || null;
+    if(!userProfile){
+      // E-mail sem cadastro no sistema: não entra
+      signOut(auth);
+      setTimeout(function(){
+        var e = g("l-err"); if(e) e.textContent = "Este usuário não tem acesso ao sistema.";
+        var b = g("l-btn"); if(b){ b.textContent = "Entrar"; b.disabled = false; }
+      }, 300);
+      return;
+    }
     g("loading").style.display="none";
     g("login-screen").style.display="none";
     showModal("app");
@@ -3993,7 +3992,7 @@ window.rRelatorios = function rRelatorios(){
     });
     stats.push({id:tid,nm:t.tech,team:t.name,col:t.color,role:"tecnico",tm:tm,tv:tv,dm:dm,ol:ol});
   });
-  ["Tiago","Ramon"].forEach(function(hn){
+  ["Tiago"].forEach(function(hn){
     if(tf!=="todos"&&tf!==hn)return;
     var hos=orders.filter(function(o){return o.helper===hn&&(o.execLog||[]).some(function(e2){return inDR(e2.date,s,e);});});
     var tm=0,dm={},ol=[];
@@ -4044,7 +4043,7 @@ window.rRelatorios = function rRelatorios(){
   h+="<div style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px'>";
   h+="<button class='rel-tech-btn' data-tech='todos' style='padding:6px 12px;border-radius:7px;border:1px solid "+(tf==="todos"?"#1A2C7A":"#DDE1EC")+";background:"+(tf==="todos"?"#E8EEFF":"#fff")+";color:"+(tf==="todos"?"#1A2C7A":"#8A95A8")+";cursor:pointer;font-size:11px;font-weight:700;'>Todos</button>";
   Object.keys(TEAMS).forEach(function(tid){var t=TEAMS[tid];var a=tf===tid;h+="<button class='rel-tech-btn' data-tech='"+tid+"' style='padding:6px 12px;border-radius:7px;border:1px solid "+(a?t.color:"#DDE1EC")+";background:"+(a?t.color+"18":"#fff")+";color:"+(a?t.color:"#8A95A8")+";cursor:pointer;font-size:11px;font-weight:700;'>"+t.tech+"</button>";});
-  ["Tiago","Ramon"].forEach(function(hn){var a=tf===hn;h+="<button class='rel-tech-btn' data-tech='"+hn+"' style='padding:6px 12px;border-radius:7px;border:1px solid "+(a?"#E8A000":"#DDE1EC")+";background:"+(a?"#FFFAEE":"#fff")+";color:"+(a?"#E8A000":"#8A95A8")+";cursor:pointer;font-size:11px;font-weight:700;'>"+hn+"</button>";});
+  ["Tiago"].forEach(function(hn){var a=tf===hn;h+="<button class='rel-tech-btn' data-tech='"+hn+"' style='padding:6px 12px;border-radius:7px;border:1px solid "+(a?"#E8A000":"#DDE1EC")+";background:"+(a?"#FFFAEE":"#fff")+";color:"+(a?"#E8A000":"#8A95A8")+";cursor:pointer;font-size:11px;font-weight:700;'>"+hn+"</button>";});
   h+="</div>";
 
   h+="<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px'>";
@@ -4129,7 +4128,7 @@ window.rRelatorios = function rRelatorios(){
     var dd=Object.keys(ts.dm).sort();
     h+="<div style='background:#fff;border:1px solid #DDE1EC;border-left:4px solid "+ts.col+";border-radius:12px;padding:18px 20px'>";
     h+="<div style='display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px'>";
-    h+="<div><div style='font-size:16px;font-weight:800;color:"+ts.col+"'>"+ts.nm+"</div><div style='font-size:11px;color:#8A95A8;margin-top:2px'>"+ts.team+" - "+(ts.role==="ajudante"?"Ajudante":"Tecnico")+"</div></div>";
+    h+="<div><div style='font-size:16px;font-weight:800;color:"+ts.col+"'>"+ts.nm+"</div><div style='font-size:11px;color:#8A95A8;margin-top:2px'>"+(ts.role==="ajudante"?"Ajudante":"Técnico")+"</div></div>";
     h+="<div style='text-align:right'><div style='font-size:22px;font-weight:800;color:"+ts.col+";font-family:JetBrains Mono,monospace'>"+m2s(ts.tm)+"</div><div style='font-size:11px;color:#8A95A8;margin-top:2px'>"+ts.ol.length+" OS - R$ "+ts.tv.toLocaleString("pt-BR",{minimumFractionDigits:2})+"</div></div></div>";
     if(dd.length>0){
       h+="<div style='background:#F8F9FC;border-radius:9px;padding:12px;margin-bottom:12px'><div style='font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:8px'>Por Dia</div><div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px'>";
@@ -4270,7 +4269,7 @@ window.initRelCharts = function initRelCharts(){
       var cnt=orders.filter(function(o){return o.team===tid&&(o.execLog||[]).some(function(ex){return inDR(ex.date,s2,e2);});}).length;
       techLabels.push(t.tech); techCounts.push(cnt); techColors.push(t.color);
     });
-    ["Tiago","Ramon"].forEach(function(hn){
+    ["Tiago"].forEach(function(hn){
       var cnt=orders.filter(function(o){return o.helper===hn&&(o.execLog||[]).some(function(ex){return inDR(ex.date,s2,e2);});}).length;
       techLabels.push(hn); techCounts.push(cnt); techColors.push("#E8A000");
     });
