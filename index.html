@@ -327,7 +327,6 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
       <button class="active" data-view="dashboard" onclick="setView('dashboard')" id="nav-dashboard">Dashboard</button>
       <button data-view="ordens" onclick="setView('ordens')" id="nav-ordens">Ordens</button>
       <button data-view="calendario" onclick="setView('calendario')" id="nav-calendario">Calendário</button>
-      <button data-view="orcamentos" onclick="setView('orcamentos')" id="nav-orcamentos">Orçamentos</button>
       <button data-view="clientes" onclick="setView('clientes')" id="nav-clientes">Clientes</button>
       <button data-view="retrabalho" onclick="setView('retrabalho')" id="nav-retrabalho" style="display:none;">Retrabalho</button>
       <button data-view="relatorios" onclick="setView('relatorios')" id="nav-relatorios" style="display:none;">Relatórios</button>
@@ -567,9 +566,6 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     </button>
     <button data-view="calendario" onclick="drawerNav('calendario')" id="dnav-calendario" style="display:flex;align-items:center;gap:12px;width:100%;padding:14px 20px;border:none;background:transparent;cursor:pointer;font-size:14px;font-weight:600;color:var(--text);text-align:left;border-left:3px solid transparent;">
       <span style="font-size:18px;">📅</span> Calendário
-    </button>
-    <button data-view="orcamentos" onclick="drawerNav('orcamentos')" id="dnav-orcamentos" style="display:flex;align-items:center;gap:12px;width:100%;padding:14px 20px;border:none;background:transparent;cursor:pointer;font-size:14px;font-weight:600;color:var(--text);text-align:left;border-left:3px solid transparent;">
-      <span style="font-size:18px;">💰</span> Orçamentos
     </button>
     <button data-view="clientes" onclick="drawerNav('clientes')" id="dnav-clientes" style="display:flex;align-items:center;gap:12px;width:100%;padding:14px 20px;border:none;background:transparent;cursor:pointer;font-size:14px;font-weight:600;color:var(--text);text-align:left;border-left:3px solid transparent;">
       <span style="font-size:18px;">👥</span> Clientes
@@ -826,75 +822,6 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
   </div>
 </div></div>
 
-<!-- ORCAMENTO MODAL -->
-<div id="orc-modal" class="backdrop" style="display:none;z-index:200;">
-<div class="modal" style="max-width:680px;display:flex;flex-direction:column;max-height:92vh;">
-  <div class="mhdr">
-    <div><div id="orc-modal-title" style="font-size:15px;font-weight:800;color:#1A2C7A;">Novo Orçamento</div><div style="font-size:10px;color:#8A95A8;margin-top:2px;">Prótons Soluções Tecnológicas</div></div>
-    <button onclick="closeM('orc-modal')" style="background:none;border:none;cursor:pointer;font-size:22px;color:#8A95A8;">×</button>
-  </div>
-  <div class="mbdy" style="display:flex;flex-direction:column;gap:14px;">
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:13px;">
-      <div class="fg" style="grid-column:1/-1">
-        <label>Cliente</label>
-        <div style="display:flex;gap:8px;">
-          <input type="text" id="orc-client" placeholder="Nome do cliente" style="flex:1;padding:9px 11px;border-radius:8px;border:1px solid #DDE1EC;font-size:13px;outline:none;font-family:'Syne',sans-serif;"/>
-          <button type="button" onclick="openCliPicker(function(c){document.getElementById('orc-client').value=c.name;document.getElementById('orc-contact').value=c.phone||'';document.getElementById('orc-address').value=c.fullAddress||c.street||'';})" style="padding:9px 12px;border-radius:8px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap;">🔍 Buscar</button>
-        </div>
-      </div>
-      <div class="fg"><label>Contato</label><input type="text" id="orc-contact" placeholder="+55 48 99999-0000"/></div>
-      <div class="fg"><label>CEP (opcional)</label>
-          <input type="text" id="orc-zip" placeholder="00000-000" oninput="autoOrcCEP(this.value)"/>
-        </div>
-        <div class="fg" style="grid-column:1/-1"><label>Endereço</label><input type="text" id="orc-address" placeholder="Rua, número, bairro"/></div>
-      <div class="fg"><label>Serviço / Tipo</label><select id="orc-service">
-        <option>CFTV / Câmeras</option><option>Alarme</option><option>Controle de Acesso</option>
-        <option>Cerca Elétrica</option><option>Interfone</option><option>Portão Automático</option>
-        <option>Monitoramento</option><option>Outros</option>
-      </select></div>
-      <div class="fg"><label>Data da Visita</label><input type="date" id="orc-date"/></div>
-      <div class="fg" style="grid-column:1/-1"><label>Descrição / Observações</label><textarea id="orc-desc" rows="2" placeholder="Descreva o serviço..."></textarea></div>
-    </div>
-
-    <!-- Equipamentos -->
-    <div style="background:#EEF3FF;border:1px solid #C2D0F0;border-radius:10px;padding:14px;">
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1A2C7A;margin-bottom:12px;letter-spacing:.8px;">🔧 Equipamentos</div>
-      <div id="orc-items" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
-      <button onclick="addOrcItem()" style="padding:7px 14px;border-radius:8px;border:1px solid #C2D0F0;background:#fff;color:#1A2C7A;cursor:pointer;font-size:12px;font-weight:600;">+ Adicionar Item</button>
-    </div>
-
-    <!-- Mao de obra -->
-    <div style="background:#EDFBF3;border:1px solid #B8E8CC;border-radius:10px;padding:14px;">
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1A9E4A;margin-bottom:12px;letter-spacing:.8px;">👷 Mão de Obra</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;">
-        <div class="fg"><label>Descrição</label><input type="text" id="orc-labor-desc" placeholder="Ex: Instalação completa"/></div>
-        <div class="fg"><label>Valor (R$)</label><input type="number" id="orc-labor-val" placeholder="0,00" min="0" step="0.01" oninput="calcOrcTotal()"/></div>
-      </div>
-    </div>
-
-    <!-- Total -->
-    <div style="background:#1A2C7A;border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;">
-      <div style="font-size:13px;font-weight:700;color:#fff;">Total do Orçamento</div>
-      <div id="orc-total" style="font-size:22px;font-weight:800;color:#fff;font-family:'JetBrains Mono',monospace;">R$ 0,00</div>
-    </div>
-  </div>
-  <div class="mftr">
-    <button class="bcancel" onclick="closeM('orc-modal')">Cancelar</button>
-    <button class="bsave" onclick="saveOrc()">Salvar Orçamento</button>
-  </div>
-</div></div>
-
-<!-- ORCAMENTO DETAIL MODAL -->
-<div id="orc-detail" class="backdrop" style="display:none;">
-<div class="modal" style="max-width:680px;display:flex;flex-direction:column;max-height:92vh;">
-  <div class="mhdr">
-    <div><div id="orc-detail-title" style="font-size:15px;font-weight:800;color:#1A2C7A;"></div><div id="orc-detail-sub" style="font-size:10px;color:#8A95A8;margin-top:2px;"></div></div>
-    <button onclick="closeM('orc-detail')" style="background:none;border:none;cursor:pointer;font-size:22px;color:#8A95A8;">×</button>
-  </div>
-  <div class="mbdy" id="orc-detail-body" style="display:flex;flex-direction:column;gap:14px;max-height:75vh;overflow-y:auto;"></div>
-  <div class="mftr" id="orc-detail-footer"></div>
-</div></div>
-
 <!-- SOLICITACAO MODAL -->
 <div id="sm" class="backdrop" style="display:none;">
 <div class="modal msm">
@@ -909,7 +836,6 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     <div class="fg"><label>Tipo</label>
       <select id="s-type">
         <option>Solicitação de Serviço</option>
-        <option>Solicitação de Orçamento</option>
       </select>
     </div>
     <div class="fg"><label>O que o cliente solicitou</label><textarea id="s-desc" rows="3" placeholder="Descreva o que o cliente pediu..."></textarea></div>
@@ -950,8 +876,8 @@ const fb = initializeApp({
   projectId:"os-10eb6",storageBucket:"os-10eb6.firebasestorage.app",
   messagingSenderId:"805069759877",appId:"1:805069759877:web:c793ad354d08ec8d2190ec"
 });
-const db=getFirestore(fb), col=collection(db,"ordens"), colSol=collection(db,"solicitacoes"), colOrc=collection(db,"orcamentos"), colCli=collection(db,"clientes"), auth=getAuth(fb);
-let solicitacoes=[], unsubSol=null, orcamentos=[], unsubOrc=null, clientes=[], unsubCli=null;
+const db=getFirestore(fb), col=collection(db,"ordens"), colSol=collection(db,"solicitacoes"), colCli=collection(db,"clientes"), auth=getAuth(fb);
+let solicitacoes=[], unsubSol=null, clientes=[], unsubCli=null;
 
 // User profiles
 const USERS = {
@@ -1219,7 +1145,7 @@ function canDelete(){return isAdmin();}
 function canCreate(){return isGestorOrAdmin();}
 
 function updateSolBadge(){
-  const pending = solicitacoes.filter(s=>s.status==="pendente"&&s.type!=="Solicitação de Orçamento").length;
+  const pending = solicitacoes.filter(s=>s.status==="pendente").length;
   const badge = document.getElementById("sol-badge");
   if(badge){ badge.textContent = pending; badge.style.display = pending > 0 ? "flex" : "none"; }
   syncDrawerBadge();
@@ -1228,7 +1154,7 @@ function updateSolBadge(){
 window.openSolPanel = function(){
   const list = document.getElementById("sol-list");
   if(!list) return;
-  const pending = solicitacoes.filter(s=>s.status==="pendente"||s.status==="convertida"&&s.orcamentoId).sort((a,b)=>((b.createdAt&&b.createdAt.toMillis)?b.createdAt.toMillis():0)-((a.createdAt&&a.createdAt.toMillis)?a.createdAt.toMillis():0));
+  const pending = solicitacoes.filter(s=>s.status==="pendente").sort((a,b)=>((b.createdAt&&b.createdAt.toMillis)?b.createdAt.toMillis():0)-((a.createdAt&&a.createdAt.toMillis)?a.createdAt.toMillis():0));
   if(!pending.length){
     list.innerHTML = `<div style="text-align:center;padding:40px;color:#8A95A8"><div style="font-size:36px;margin-bottom:10px">📭</div><div style="font-size:13px;font-weight:600">Nenhuma solicitação pendente</div></div>`;
   } else {
@@ -1244,11 +1170,7 @@ window.openSolPanel = function(){
         <div style="font-size:12px;color:#555;background:#fff;border:1px solid #DDE1EC;border-radius:8px;padding:10px;margin-bottom:10px">${s.desc||""}</div>
         <div style="font-size:10px;color:#8A95A8;margin-bottom:10px">Enviado por <span style="font-weight:600;color:#1A2C7A">${s.sentBy||""}</span></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;">
-          ${s.orcamentoId
-            ? `<button onclick="solAction('sol-os','${s.id}')" style="padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,#E8A000,#C87800);color:#fff;cursor:pointer;font-size:11px;font-weight:700;">📊 Ver Orçamento</button>`
-            : `<button onclick="solAction('sol-os','${s.id}')" style="padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,#1E6FBF,#1A2C7A);color:#fff;cursor:pointer;font-size:11px;font-weight:700;">✅ Abrir OS</button>
-               <button onclick="solAction('sol-orc','${s.id}')" style="padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,#E8A000,#C87800);color:#fff;cursor:pointer;font-size:11px;font-weight:700;">📊 Orçamento</button>`
-          }
+          <button onclick="solAction('sol-os','${s.id}')" style="padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,#1E6FBF,#1A2C7A);color:#fff;cursor:pointer;font-size:11px;font-weight:700;">✅ Abrir OS</button>
           <a href="${waUrl(s.contact||'', 'Olá '+s.client+', aqui é a Prótons Soluções Tecnológicas. Recebemos sua solicitação de '+(s.type||'serviço')+' e entraremos em contato em breve.')}" target="_blank" style="padding:7px;border-radius:8px;border:1px solid #C8ECD7;background:#EBF8F1;color:#1A9E4A;text-decoration:none;font-size:11px;font-weight:700;text-align:center;">💬 WhatsApp</button>
           <button onclick="solAction('sol-del','${s.id}')" style="padding:7px;border-radius:8px;border:1px solid #DDE1EC;background:#F5F7FA;color:#E03030;cursor:pointer;font-size:11px;font-weight:700;">🗑 Descartar</button>
         </div>
@@ -1671,14 +1593,6 @@ window.solAction = async function(fn, id){
   } else if(fn==="sol-os"){
     const s = solicitacoes.find(x=>x.id===id);
     if(!s) return;
-    // If already has linked orcamento, open it
-    if(s.orcamentoId){
-      closeM("sol-panel");
-      setView("orcamentos");
-      setTimeout(()=>openOrcDetail(s.orcamentoId),300);
-      toast("Abrindo orçamento vinculado...");
-      return;
-    }
     await updateDoc(doc(db,"solicitacoes",id),{status:"convertida"});
     closeM("sol-panel");
     editId=null;
@@ -1689,13 +1603,6 @@ window.solAction = async function(fn, id){
     fchg();updDur();
     showModal("om");
     toast("Solicitação convertida em OS!");
-  } else if(fn==="sol-orc"){
-    const s = solicitacoes.find(x=>x.id===id);
-    if(!s) return;
-    await updateDoc(doc(db,"solicitacoes",id),{status:"convertida"});
-    closeM("sol-panel");
-    openNewOrc({client:s.client,contact:s.contact,address:s.address,desc:s.desc});
-    toast("Abrindo orçamento...");
   }
 };
 function toast(msg,ok){
@@ -2676,7 +2583,6 @@ window.openCliDetail = function(id){
 
   // History
   const cliOrders = orders.filter(o=>(o.client||"").toLowerCase()===c.name.toLowerCase());
-  const cliOrcs   = orcamentos.filter(o=>(o.client||"").toLowerCase()===c.name.toLowerCase());
   const isContract = c.ctype==="aluguel"||c.ctype==="contrato";
 
   let body = `
@@ -2771,9 +2677,9 @@ window.openCliDetail = function(id){
 
   // History
   body+=`<div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:9px;padding:12px;">
-    <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:10px;">📋 Histórico (${cliOrders.length} OS · ${cliOrcs.length} orçamentos)</div>`;
+    <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:10px;">📋 Histórico (${cliOrders.length} OS)</div>`;
   
-  if(!cliOrders.length&&!cliOrcs.length){
+  if(!cliOrders.length){
     body+=`<div style="font-size:12px;color:#8A95A8;text-align:center;padding:10px 0">Nenhum histórico encontrado</div>`;
   }
   
@@ -2783,15 +2689,6 @@ window.openCliDetail = function(id){
       <span style="font-size:11px;font-weight:600;color:#1A2C7A">${o.osNumber||"OS"}</span>
       <span style="font-size:10px;color:#8A95A8">${o.service||""}</span>
       <span class="tag" style="background:${sc2.bg};color:${sc2.c};margin-left:auto">${o.status}</span>
-    </div>`;
-  });
-  
-  cliOrcs.slice(0,3).forEach(orc=>{
-    const sc3=STATUS_ORC_CONFIG[orc.status]||STATUS_ORC_CONFIG.agendamento_pendente;
-    body+=`<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #EEE;">
-      <span style="font-size:11px;font-weight:600;color:#E8A000">Orç.</span>
-      <span style="font-size:10px;color:#8A95A8">${orc.service||""} · R$ ${(orc.total||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</span>
-      <span class="tag" style="background:${sc3.bg};color:${sc3.c};margin-left:auto">${sc3.l}</span>
     </div>`;
   });
   
@@ -2962,456 +2859,6 @@ function rClientes(){
   return h;
 }
 
-// ── ORCAMENTO FUNCTIONS ──────────────────────────────────────────────────
-let orcItems = []; // current items in form
-let editOrcId = null;
-
-window.openNewOrc = function(prefill){
-  editOrcId = null;
-  orcItems = [];
-  document.getElementById("orc-modal-title").textContent = "Novo Orçamento";
-  document.getElementById("orc-client").value = (prefill&&prefill.client)||"";
-  document.getElementById("orc-contact").value = (prefill&&prefill.contact)||"";
-  document.getElementById("orc-address").value = (prefill&&prefill.address)||"";
-  document.getElementById("orc-desc").value = (prefill&&prefill.desc)||"";
-  document.getElementById("orc-date").value = "";
-  document.getElementById("orc-labor-desc").value = "";
-  document.getElementById("orc-labor-val").value = "";
-  renderOrcItems();
-  calcOrcTotal();
-  showModal("orc-modal");
-};
-
-window.addOrcItem = function(){
-  orcItems.push({name:"", qty:1, unit:"un", price:0});
-  renderOrcItems();
-  calcOrcTotal();
-};
-
-window.removeOrcItem = function(idx){
-  orcItems.splice(idx,1);
-  renderOrcItems();
-  calcOrcTotal();
-};
-
-window.updateOrcItem = function(idx, field, val){
-  orcItems[idx][field] = field==="qty"||field==="price" ? parseFloat(val)||0 : val;
-  calcOrcTotal();
-};
-
-function renderOrcItems(){
-  const container = document.getElementById("orc-items");
-  if(!container) return;
-  if(!orcItems.length){
-    container.innerHTML = `<div style="font-size:12px;color:#8A95A8;text-align:center;padding:8px">Nenhum item adicionado</div>`;
-    return;
-  }
-  container.innerHTML = orcItems.map((item,i)=>`
-    <div style="display:grid;grid-template-columns:1fr 80px 70px 100px 32px;gap:6px;align-items:center;">
-      <input type="text" placeholder="Nome do equipamento" value="${item.name||""}" oninput="updateOrcItem(${i},'name',this.value)"
-        style="padding:7px 9px;border-radius:7px;border:1px solid #C2D0F0;font-size:12px;font-family:'Syne',sans-serif;outline:none;background:#fff;"/>
-      <input type="number" placeholder="Qtd" value="${item.qty||1}" min="1" oninput="updateOrcItem(${i},'qty',this.value)"
-        style="padding:7px 9px;border-radius:7px;border:1px solid #C2D0F0;font-size:12px;font-family:'Syne',sans-serif;outline:none;background:#fff;text-align:center;"/>
-      <select onchange="updateOrcItem(${i},'unit',this.value)"
-        style="padding:7px 6px;border-radius:7px;border:1px solid #C2D0F0;font-size:12px;font-family:'Syne',sans-serif;outline:none;background:#fff;">
-        <option${item.unit==="un"?" selected":""}>un</option>
-        <option${item.unit==="m"?" selected":""}>m</option>
-        <option${item.unit==="cx"?" selected":""}>cx</option>
-        <option${item.unit==="pc"?" selected":""}>pc</option>
-      </select>
-      <input type="number" placeholder="R$ Unitário" value="${item.price||""}" min="0" step="0.01" oninput="updateOrcItem(${i},'price',this.value)"
-        style="padding:7px 9px;border-radius:7px;border:1px solid #C2D0F0;font-size:12px;font-family:'Syne',sans-serif;outline:none;background:#fff;"/>
-      <button onclick="removeOrcItem(${i})" style="padding:6px;border-radius:7px;border:1px solid #F0C8A8;background:#FFF4EE;color:#D45A1A;cursor:pointer;font-size:12px;">✕</button>
-    </div>`).join("");
-}
-
-window.calcOrcTotal = function(){
-  const itemsTotal = orcItems.reduce((sum,item)=>sum+(item.qty||1)*(item.price||0),0);
-  const laborVal = parseFloat(document.getElementById("orc-labor-val")?.value||0)||0;
-  const total = itemsTotal + laborVal;
-  const el = document.getElementById("orc-total");
-  if(el) el.textContent = "R$ " + total.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
-  return total;
-};
-
-
-
-window.saveOrc = async function(){
-  const client = document.getElementById("orc-client").value.trim();
-  if(!client){toast("Preencha o nome do cliente",false);return;}
-  const total = calcOrcTotal();
-  const data = {
-    client, 
-    contact: document.getElementById("orc-contact").value||null,
-    address: document.getElementById("orc-address").value||null,
-    service: document.getElementById("orc-service").value,
-    visitDate: document.getElementById("orc-date").value||null,
-    desc: document.getElementById("orc-desc").value||null,
-    items: orcItems,
-    laborDesc: document.getElementById("orc-labor-desc").value||null,
-    laborVal: parseFloat(document.getElementById("orc-labor-val").value)||0,
-    total,
-    status: "agendamento_pendente",
-    createdBy: userProfile?userProfile.name:"",
-    osId: null,
-  };
-  try{
-    if(editOrcId){ await updateDoc(doc(db,"orcamentos",editOrcId),data); toast("Orçamento atualizado ✓"); }
-    else{ data.createdAt=serverTimestamp(); await addDoc(colOrc,data); toast("Orçamento criado ✓"); }
-    closeM("orc-modal");
-  }catch(e){toast("Erro ao salvar",false);console.error(e);}
-};
-
-window.openOrcDetail = function(id){
-  const orc = orcamentos.find(x=>x.id===id);
-  if(!orc) return;
-  const STATUS_ORC = {
-    "agendamento_pendente": {l:"Agendamento Pendente", c:"#E8A000", bg:"#FFFAEE"},
-    "em_negociacao":        {l:"Em Negociação",        c:"#1E6FBF", bg:"#EEF5FF"},
-    "aprovado":             {l:"Aprovado",             c:"#1A9E4A", bg:"#EDFBF3"},
-    "encerrado":            {l:"Encerrado",            c:"#8A95A8", bg:"#F3F4F7"},
-  };
-  const sc = STATUS_ORC[orc.status]||STATUS_ORC["agendamento_pendente"];
-  const isGestor = isGestorOrAdmin();
-  
-  document.getElementById("orc-detail-title").textContent = `Orçamento — ${orc.client}`;
-  document.getElementById("orc-detail-sub").textContent = `Criado por ${orc.createdBy||""} · ${orc.service||""}`;
-  
-  const itemsTotal = (orc.items||[]).reduce((s,i)=>s+(i.qty||1)*(i.price||0),0);
-  
-  let body = `
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <span style="font-size:12px;font-weight:700;color:${sc.c};background:${sc.bg};padding:4px 12px;border-radius:6px;">${sc.l}</span>
-      ${orc.encerradoMotivo?`<span style="font-size:11px;color:#E03030;background:#FFF0F0;padding:3px 8px;border-radius:5px;font-weight:600;">✖ ${orc.encerradoMotivo}</span>`:""}
-      ${orc.visitDate?`<span style="font-size:11px;color:#8A95A8">📅 Visita: ${orc.visitDate}</span>`:""}
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;">
-      <div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:9px;padding:12px;">
-        <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:6px">Cliente</div>
-        <div style="font-size:13px;font-weight:700">${orc.client||""}</div>
-        ${orc.contact?`<div style="font-size:11px;color:#8A95A8;margin-top:3px">📞 ${orc.contact}</div>`:""}
-        ${orc.address?`<div style="font-size:11px;color:#8A95A8;margin-top:2px">📍 ${orc.address}</div>`:""}
-      </div>
-      <div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:9px;padding:12px;">
-        <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:6px">Serviço</div>
-        <div style="font-size:13px;font-weight:700">${orc.service||""}</div>
-        ${orc.desc?`<div style="font-size:11px;color:#555;margin-top:4px">${orc.desc}</div>`:""}
-        ${orc.photos&&orc.photos.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-          ${orc.photos.map(p=>`<img src="${p.data}" onclick="openPhotoFull('${p.data}')" style="width:72px;height:72px;object-fit:cover;border-radius:7px;cursor:pointer;border:2px solid #DDE1EC;"/>`).join("")}
-        </div>`:""}
-        ${orc.solicitacaoId?`<div style="font-size:10px;color:#1A2C7A;background:#EEF3FF;padding:4px 8px;border-radius:5px;margin-top:8px;font-weight:600;">📩 Gerado via Solicitação de Orçamento</div>`:""}
-      </div>
-    </div>`;
-
-  if(orc.items&&orc.items.length){
-    body += `<div style="background:#EEF3FF;border:1px solid #C2D0F0;border-radius:10px;padding:14px;">
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1A2C7A;margin-bottom:10px;letter-spacing:.8px;">🔧 Equipamentos</div>
-      <div style="display:grid;grid-template-columns:1fr 60px 50px 80px 80px;gap:6px;margin-bottom:6px;">
-        ${["Item","Qtd","Un","Unit.","Total"].map(h=>`<div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase">${h}</div>`).join("")}
-      </div>`;
-    orc.items.forEach(item=>{
-      const sub = (item.qty||1)*(item.price||0);
-      body += `<div style="display:grid;grid-template-columns:1fr 60px 50px 80px 80px;gap:6px;padding:5px 0;border-top:1px solid #DDE1EC;">
-        <div style="font-size:12px;font-weight:600">${item.name||""}</div>
-        <div style="font-size:12px;text-align:center">${item.qty||1}</div>
-        <div style="font-size:12px;text-align:center;color:#8A95A8">${item.unit||"un"}</div>
-        <div style="font-size:12px;text-align:right">R$ ${(item.price||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-        <div style="font-size:12px;text-align:right;font-weight:600">R$ ${sub.toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-      </div>`;
-    });
-    body += `<div style="display:flex;justify-content:flex-end;margin-top:8px;padding-top:8px;border-top:2px solid #C2D0F0">
-      <span style="font-size:12px;color:#8A95A8;margin-right:12px">Subtotal equipamentos:</span>
-      <span style="font-size:13px;font-weight:700;color:#1A2C7A;font-family:'JetBrains Mono',monospace">R$ ${itemsTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</span>
-    </div></div>`;
-  }
-
-  if(orc.laborVal){
-    body += `<div style="background:#EDFBF3;border:1px solid #B8E8CC;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;">
-      <div><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1A9E4A;margin-bottom:3px;letter-spacing:.8px;">👷 Mão de Obra</div>
-      <div style="font-size:12px;color:#555">${orc.laborDesc||"Mão de obra"}</div></div>
-      <div style="font-size:15px;font-weight:700;color:#1A9E4A;font-family:'JetBrains Mono',monospace">R$ ${(orc.laborVal||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-    </div>`;
-  }
-
-  body += `<div style="background:#1A2C7A;border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;">
-    <div style="font-size:13px;font-weight:700;color:#fff">Total do Orçamento</div>
-    <div style="font-size:24px;font-weight:800;color:#fff;font-family:'JetBrains Mono',monospace">R$ ${(orc.total||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-  </div>`;
-
-  // Linked OS
-  if(orc.osId){
-    const os = orders.find(o=>o.id===orc.osId);
-    if(os){
-      body += `<div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:10px;padding:12px 14px;">
-        <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:6px">OS Vinculada</div>
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div><span style="font-size:12px;font-weight:700">${os.id}</span> <span style="font-size:11px;color:#8A95A8">· ${os.service||""}</span></div>
-          <span style="font-size:10px;padding:2px 8px;border-radius:5px;font-weight:700;background:${(STATUS_CONFIG[os.status]||{bg:"#F3F4F7"}).bg||"#F3F4F7"};color:${(STATUS_CONFIG[os.status]||{c:"#8A95A8"}).c||"#8A95A8"}">${os.status}</span>
-        </div>
-      </div>`;
-    }
-  }
-
-  document.getElementById("orc-detail-body").innerHTML = body;
-
-  // Footer actions
-  let footer = "";
-  if(isGestor && orc.status!=="encerrado"){
-    if(orc.status==="agendamento_pendente"){
-      footer += `<button onclick="updateOrcStatus('${orc.id}','em_negociacao')" class="bcancel">→ Em Negociação</button>`;
-      footer += `<button onclick="editOrc('${orc.id}')" style="padding:8px 16px;border-radius:8px;border:1px solid #DDE1EC;background:#F5F7FA;color:#1A2C7A;cursor:pointer;font-size:13px;font-weight:600;">✏️ Editar</button>`;
-    }
-    if(orc.status==="em_negociacao"){
-      footer += `<button onclick="updateOrcStatus('${orc.id}','agendamento_pendente')" class="bcancel">← Voltar</button>`;
-      footer += `<button onclick="encerrarOrcSemNegocio('${orc.id}')" style="padding:8px 14px;border-radius:8px;border:1px solid #F0C8A8;background:#FFF4EE;color:#E03030;cursor:pointer;font-size:13px;font-weight:600;">✖ Sem Negócio</button>`;
-      footer += `<button onclick="aprovarOrc('${orc.id}')" class="bsave" style="background:linear-gradient(135deg,#1A9E4A,#0F7A36);">✅ Aprovar e Abrir OS</button>`;
-    }
-    if(orc.status==="aprovado"){
-      footer += `<button onclick="updateOrcStatus('${orc.id}','encerrado')" class="bcancel">Encerrar manualmente</button>`;
-    }
-    footer += `<button onclick="gerarPDFOrcamento('${orc.id}')" style="padding:8px 16px;border-radius:8px;border:none;background:linear-gradient(135deg,#E03030,#C02020);color:#fff;cursor:pointer;font-size:13px;font-weight:600;">🖨️ PDF</button>`;
-    footer += `<button onclick="closeM('orc-detail')" class="bcancel">Fechar</button>`;
-  } else {
-    footer += `<button onclick="gerarPDFOrcamento('${orc.id}')" style="padding:8px 16px;border-radius:8px;border:none;background:linear-gradient(135deg,#E03030,#C02020);color:#fff;cursor:pointer;font-size:13px;font-weight:600;">🖨️ PDF</button>`;
-    footer += `<button onclick="closeM('orc-detail')" class="bsave">Fechar</button>`;
-  }
-  if(!isGestor && (orc.status==="agendamento_pendente"||orc.status==="em_negociacao")){
-    footer += `<button onclick="editOrc('${orc.id}')" style="padding:8px 16px;border-radius:8px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;cursor:pointer;font-size:13px;font-weight:600;">✏️ Editar</button>`;
-    footer += `<button onclick="closeM('orc-detail')" class="bcancel">Fechar</button>`;
-  }
-  document.getElementById("orc-detail-footer").innerHTML = footer;
-  showModal("orc-detail");
-};
-
-window.gerarPDFOrcamento = function(id){
-  const orc = orcamentos.find(x=>x.id===id); if(!orc) return;
-  const sc = STATUS_ORC_CONFIG[orc.status]||STATUS_ORC_CONFIG["agendamento_pendente"];
-  const itemsTotal = (orc.items||[]).reduce((s,i)=>s+(i.qty||1)*(i.price||0),0);
-  const logo = document.querySelector('header img') ? document.querySelector('header img').src : '';
-
-  let itemsHtml = "";
-  if(orc.items&&orc.items.length){
-    itemsHtml = "<table style='width:100%;border-collapse:collapse;margin-top:6px'>";
-    itemsHtml += "<tr style='background:#EEF3FF'><th style='padding:7px;text-align:left;font-size:11px;border:1px solid #C2D0F0'>Item</th><th style='padding:7px;text-align:center;font-size:11px;border:1px solid #C2D0F0'>Qtd</th><th style='padding:7px;text-align:center;font-size:11px;border:1px solid #C2D0F0'>Un</th><th style='padding:7px;text-align:right;font-size:11px;border:1px solid #C2D0F0'>Unit.</th><th style='padding:7px;text-align:right;font-size:11px;border:1px solid #C2D0F0'>Total</th></tr>";
-    (orc.items||[]).forEach(function(item){
-      var sub=(item.qty||1)*(item.price||0);
-      itemsHtml+="<tr><td style='padding:6px 7px;font-size:11px;border:1px solid #DDE1EC'>"+item.name+"</td><td style='padding:6px 7px;font-size:11px;text-align:center;border:1px solid #DDE1EC'>"+item.qty+"</td><td style='padding:6px 7px;font-size:11px;text-align:center;border:1px solid #DDE1EC'>"+item.unit+"</td><td style='padding:6px 7px;font-size:11px;text-align:right;border:1px solid #DDE1EC'>R$ "+(item.price||0).toLocaleString("pt-BR",{minimumFractionDigits:2})+"</td><td style='padding:6px 7px;font-size:11px;text-align:right;border:1px solid #DDE1EC'>R$ "+sub.toLocaleString("pt-BR",{minimumFractionDigits:2})+"</td></tr>";
-    });
-    itemsHtml+="<tr style='background:#F8F9FC'><td colspan='4' style='padding:7px;font-size:11px;text-align:right;font-weight:700;border:1px solid #DDE1EC'>Subtotal equipamentos:</td><td style='padding:7px;font-size:11px;text-align:right;font-weight:700;border:1px solid #DDE1EC'>R$ "+itemsTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})+"</td></tr>";
-    itemsHtml+="</table>";
-  }
-
-  var laborHtml = "";
-  if(orc.laborVal){
-    laborHtml = "<div style='margin-top:12px;background:#EDFBF3;border:1px solid #B8E8CC;border-radius:8px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center'>";
-    laborHtml += "<div><div style='font-size:11px;font-weight:700;color:#1A9E4A'>Mao de Obra</div><div style='font-size:11px;color:#555'>"+(orc.laborDesc||"Mão de obra")+"</div></div>";
-    laborHtml += "<div style='font-size:14px;font-weight:700;color:#1A9E4A'>R$ "+(orc.laborVal||0).toLocaleString("pt-BR",{minimumFractionDigits:2})+"</div></div>";
-  }
-
-  var pw = window.open("","_blank");
-  pw.document.open();
-  pw.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Orcamento - "+orc.client+"<\/title>");
-  pw.document.write("<style>");
-  pw.document.write("body{font-family:Arial,sans-serif;font-size:12px;color:#1A2340;margin:0;padding:0}");
-  pw.document.write(".page{max-width:800px;margin:0 auto;padding:30px}");
-  pw.document.write("@media print{body{margin:0}.no-print{display:none}}");
-  pw.document.write("<\/style><\/head><body><div class='page'>");
-
-  // Header
-  pw.document.write("<div style='display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:16px;border-bottom:3px solid #1A2C7A;margin-bottom:20px'>");
-  pw.document.write("<div><img src='"+logo+"' style='height:50px;margin-bottom:8px'/><br/>");
-  pw.document.write("<div style='font-size:14px;font-weight:700;color:#1A2C7A'>Prótons Soluções Tecnológicas<\/div>");
-  pw.document.write("<div style='font-size:11px;color:#555;margin-top:4px'>CNPJ: 05.828.060/0001-10<\/div>");
-  pw.document.write("<div style='font-size:11px;color:#555'>Av. Felipe Schmidt, 1695 — Braço do Norte/SC<\/div>");
-  pw.document.write("<div style='font-size:11px;color:#555'>Tel: (48) 3658-3520 | (48) 99149-5229<\/div>");
-  pw.document.write("<div style='font-size:11px;color:#555'>protons.net.br | @protonstecnologias<\/div><\/div>");
-  pw.document.write("<div style='text-align:right'>");
-  pw.document.write("<div style='font-size:22px;font-weight:800;color:#1A2C7A'>ORÇAMENTO<\/div>");
-  pw.document.write("<div style='font-size:11px;color:#8A95A8;margin-top:4px'>Data: "+new Date().toLocaleDateString("pt-BR")+"<\/div>");
-  if(orc.visitDate) pw.document.write("<div style='font-size:11px;color:#8A95A8'>Visita: "+orc.visitDate+"<\/div>");
-  pw.document.write("<div style='display:inline-block;margin-top:6px;padding:3px 10px;border-radius:5px;font-size:10px;font-weight:700;background:"+sc.bg+";color:"+sc.c+"'>"+sc.l+"<\/div>");
-  pw.document.write("<\/div><\/div>");
-
-  // Client
-  pw.document.write("<div style='background:#F8F9FC;border:1px solid #DDE1EC;border-radius:8px;padding:14px;margin-bottom:16px'>");
-  pw.document.write("<div style='font-size:10px;font-weight:700;text-transform:uppercase;color:#8A95A8;margin-bottom:8px;letter-spacing:.8px'>CLIENTE<\/div>");
-  pw.document.write("<div style='font-size:14px;font-weight:700'>"+orc.client+"<\/div>");
-  if(orc.contact) pw.document.write("<div style='font-size:11px;color:#555;margin-top:3px'>Tel: "+orc.contact+"<\/div>");
-  if(orc.address) pw.document.write("<div style='font-size:11px;color:#555'>End: "+orc.address+"<\/div>");
-  pw.document.write("<div style='font-size:11px;color:#555;margin-top:3px'>Serviço: <strong>"+( orc.service||"")+"<\/strong><\/div>");
-  if(orc.desc) pw.document.write("<div style='font-size:11px;color:#555;margin-top:3px'>"+orc.desc+"<\/div>");
-  pw.document.write("<\/div>");
-
-  // Items
-  if(orc.items&&orc.items.length){
-    pw.document.write("<div style='font-size:10px;font-weight:700;text-transform:uppercase;color:#8A95A8;margin-bottom:8px;letter-spacing:.8px'>EQUIPAMENTOS<\/div>");
-    pw.document.write(itemsHtml);
-  }
-
-  // Labor
-  pw.document.write(laborHtml);
-
-  // Total
-  pw.document.write("<div style='margin-top:16px;background:#1A2C7A;border-radius:8px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center'>");
-  pw.document.write("<div style='font-size:14px;font-weight:700;color:#fff'>TOTAL DO ORÇAMENTO<\/div>");
-  pw.document.write("<div style='font-size:26px;font-weight:800;color:#fff'>R$ "+(orc.total||0).toLocaleString("pt-BR",{minimumFractionDigits:2})+"<\/div><\/div>");
-
-  // Footer
-  pw.document.write("<div style='margin-top:30px;padding-top:14px;border-top:1px solid #DDE1EC;text-align:center;font-size:10px;color:#8A95A8'>");
-  pw.document.write("Prótons Soluções Tecnológicas — protons.net.br — @protonstecnologias<\/div>");
-
-  pw.document.write("<div class='no-print' style='margin-top:20px;text-align:center'>");
-  pw.document.write("<button onclick='window.print()' style='padding:10px 24px;border-radius:8px;border:none;background:#1A2C7A;color:#fff;cursor:pointer;font-size:13px;font-weight:700;margin-right:10px'>Imprimir PDF<\/button>");
-  pw.document.write("<button onclick='window.close()' style='padding:10px 24px;border-radius:8px;border:1px solid #DDE1EC;background:#fff;color:#555;cursor:pointer;font-size:13px;'>Fechar<\/button><\/div>");
-
-  pw.document.write("<\/div><\/body><\/html>");
-  pw.document.close();
-};
-
-window.encerrarOrcSemNegocio = async function(id){
-  if(!confirm("Encerrar orçamento sem fechar negócio?")) return;
-  await updateDoc(doc(db,"orcamentos",id),{
-    status:"encerrado",
-    encerradoMotivo:"Sem negócio",
-    encerradoEm: new Date().toLocaleDateString("pt-BR")
-  });
-  toast("Orçamento encerrado ✓");
-  closeM("orc-detail");
-};
-
-window.updateOrcStatus = async function(id, status){
-  await updateDoc(doc(db,"orcamentos",id),{status});
-  toast("Status atualizado ✓");
-  closeM("orc-detail");
-};
-
-window.aprovarOrc = async function(id){
-  const orc = orcamentos.find(x=>x.id===id);
-  if(!orc) return;
-  try{
-    // Create OS from orcamento
-    const osData = {
-      type: "Nova Instalação",
-      client: orc.client,
-      address: orc.address||"",
-      contact: orc.contact||"",
-      service: orc.service||"Outros",
-      priority: "Média",
-      status: "Aguardando",
-      team: null, helper: null,
-      scheduledDate: null, scheduledStart: null, scheduledEnd: null,
-      actualStart: null, actualEnd: null,
-      notes: `OS gerada pelo orçamento. ${orc.desc||""}`,
-      createdAt: serverTimestamp()
-    };
-    const osRef = await addDoc(col, osData);
-    await updateDoc(doc(db,"orcamentos",id),{status:"aprovado", osId:osRef.id});
-    toast("Orçamento aprovado e OS criada! ✓");
-    closeM("orc-detail");
-  }catch(e){toast("Erro ao aprovar",false);console.error(e);}
-};
-
-window.editOrc = async function(id){
-  const orc = orcamentos.find(x=>x.id===id);
-  if(!orc) return;
-  editOrcId = id;
-  orcItems = orc.items ? [...orc.items] : [];
-  document.getElementById("orc-modal-title").textContent = "Editar Orçamento";
-  document.getElementById("orc-client").value = orc.client||"";
-  document.getElementById("orc-contact").value = orc.contact||"";
-  document.getElementById("orc-address").value = orc.address||"";
-  document.getElementById("orc-service").value = orc.service||"Outros";
-  document.getElementById("orc-date").value = orc.visitDate||"";
-  document.getElementById("orc-desc").value = orc.desc||"";
-  document.getElementById("orc-labor-desc").value = orc.laborDesc||"";
-  document.getElementById("orc-labor-val").value = orc.laborVal||"";
-  closeM("orc-detail");
-  renderOrcItems();
-  calcOrcTotal();
-  showModal("orc-modal");
-};
-
-const STATUS_ORC_CONFIG = {
-  "agendamento_pendente": {l:"Agendamento Pendente", c:"#E8A000", bg:"#FFFAEE"},
-  "em_negociacao":        {l:"Em Negociação",        c:"#1E6FBF", bg:"#EEF5FF"},
-  "aprovado":             {l:"Aprovado",             c:"#1A9E4A", bg:"#EDFBF3"},
-  "encerrado":            {l:"Encerrado",            c:"#8A95A8", bg:"#F3F4F7"},
-};
-
-const STATUS_CONFIG = {
-  "Aguardando":   {c:"#8A95A8", bg:"#F3F4F7"},
-  "Em Andamento": {c:"#1E6FBF", bg:"#EEF5FF"},
-  "Concluída":    {c:"#1A9E4A", bg:"#EDFBF3"},
-  "Cancelada":    {c:"#E03030", bg:"#FFF0F0"},
-};
-
-function rOrcamentos(){
-  const filterStatus = window._orcFilter||"todos";
-  const filterSearch = window._orcSearch||"";
-  
-  let list = orcamentos.filter(o=>{
-    if(filterSearch && !(o.client||"").toLowerCase().includes(filterSearch.toLowerCase())) return false;
-    if(filterStatus!=="todos" && o.status!==filterStatus) return false;
-    return true;
-  }).sort((a,b)=>((b.createdAt&&b.createdAt.toMillis)?b.createdAt.toMillis():0)-((a.createdAt&&a.createdAt.toMillis)?a.createdAt.toMillis():0));
-
-  const counts = {
-    agendamento_pendente: orcamentos.filter(o=>o.status==="agendamento_pendente").length,
-    em_negociacao: orcamentos.filter(o=>o.status==="em_negociacao").length,
-    aprovado: orcamentos.filter(o=>o.status==="aprovado").length,
-    encerrado: orcamentos.filter(o=>o.status==="encerrado").length,
-  };
-
-  let h = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:10px;">
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">`;
-  
-  for(const[k,cfg] of Object.entries(STATUS_ORC_CONFIG)){
-    const active = filterStatus===k;
-    h+=`<button onclick="window._orcFilter='${k}';render()" style="padding:7px 14px;border-radius:8px;border:1px solid ${active?cfg.c:""};background:${active?cfg.bg:"#fff"};color:${active?cfg.c:"#8A95A8"};cursor:pointer;font-size:11px;font-weight:700;">${cfg.l} <span style="background:${cfg.bg};color:${cfg.c};padding:1px 6px;border-radius:10px;font-size:10px;">${counts[k]||0}</span></button>`;
-  }
-  h+=`<button onclick="window._orcFilter='todos';render()" style="padding:7px 14px;border-radius:8px;border:1px solid ${filterStatus==="todos"?"#1A2C7A":""};background:${filterStatus==="todos"?"#E8EEFF":"#fff"};color:${filterStatus==="todos"?"#1A2C7A":"#8A95A8"};cursor:pointer;font-size:11px;font-weight:700;">Todos ${orcamentos.length}</button>`;
-  h+=`</div>
-    <div style="display:flex;gap:8px;align-items:center;">
-      <input type="text" placeholder="🔍 Buscar cliente..." value="${filterSearch}" oninput="window._orcSearch=this.value;renderSearch(this)"
-        style="padding:8px 12px;border-radius:8px;border:1px solid #DDE1EC;font-size:12px;outline:none;font-family:'Syne',sans-serif;"/>
-      <button onclick="openNewOrc(null)" class="btnp">+ Novo Orçamento</button>
-    </div>
-  </div>`;
-
-  if(!list.length){
-    h+=`<div style="text-align:center;padding:60px;color:#8A95A8"><div style="font-size:36px;margin-bottom:10px">📊</div><div style="font-size:14px;font-weight:600">Nenhum orçamento encontrado</div></div>`;
-    return h;
-  }
-
-  h+=`<div style="display:flex;flex-direction:column;gap:10px;">`;
-  list.forEach(orc=>{
-    const sc = STATUS_ORC_CONFIG[orc.status]||STATUS_ORC_CONFIG["agendamento_pendente"];
-    const os = orc.osId ? orders.find(o=>o.id===orc.osId) : null;
-    h+=`<div onclick="openOrcDetail('${orc.id}')" style="background:#fff;border:1px solid #DDE1EC;border-left:4px solid ${sc.c};border-radius:12px;padding:14px 16px;cursor:pointer;box-shadow:0 1px 4px rgba(26,44,122,.07);transition:box-shadow .2s;" onmouseover="this.style.boxShadow='0 4px 18px rgba(26,44,122,.1)'" onmouseout="this.style.boxShadow='0 1px 4px rgba(26,44,122,.07)'">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-        <div>
-          <div style="font-size:14px;font-weight:700;color:#1A2340">${orc.client||""}</div>
-          <div style="font-size:11px;color:#8A95A8;margin-top:2px">${orc.service||""} ${orc.visitDate?"· 📅 "+orc.visitDate:""}</div>
-        ${orc.solicitacaoId?`<span style="font-size:9px;background:#EEF3FF;color:#1A2C7A;padding:2px 6px;border-radius:4px;font-weight:600;margin-top:3px;display:inline-block;">📩 Via Solicitação</span>`:""}
-        </div>
-        <div style="text-align:right">
-          <span style="font-size:10px;padding:3px 9px;border-radius:6px;font-weight:700;background:${sc.bg};color:${sc.c}">${sc.l}</span>
-          <div style="font-size:18px;font-weight:800;color:#1A2C7A;font-family:'JetBrains Mono',monospace;margin-top:4px">R$ ${(orc.total||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</div>
-        </div>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        ${orc.contact?`<span style="font-size:10px;color:#8A95A8">📞 ${orc.contact}</span>`:""}
-        ${orc.address?`<span style="font-size:10px;color:#8A95A8">📍 ${orc.address}</span>`:""}
-        ${orc.items&&orc.items.length?`<span style="font-size:10px;color:#1A2C7A;background:#EEF3FF;padding:2px 7px;border-radius:4px;font-weight:600">🔧 ${orc.items.length} item(ns)</span>`:""}
-        ${os?`<span style="font-size:10px;background:#EDFBF3;color:#1A9E4A;padding:2px 7px;border-radius:4px;font-weight:600">OS: ${os.id}</span>`:""}
-        <span style="font-size:10px;color:#8A95A8;margin-left:auto">por ${orc.createdBy||""}</span>
-      </div>
-    </div>`;
-  });
-  h+=`</div>`;
-  return h;
-}
-
 function renderOSCard(o, t, sc, pc, up){
   const d = calcDur(o.actualStart, o.actualEnd);
   const a = o.createdAt && o.createdAt.toMillis ? Math.round((Date.now()-o.createdAt.toMillis())/3600000) : null;
@@ -3528,8 +2975,6 @@ window.renderSearch = function(inputEl){
   // Update the correct search variable based on context
   if(ph.indexOf('cliente') !== -1 || ph.indexOf('Cliente') !== -1){
     window._cliSearch = val;
-  } else if(ph.indexOf('rçamento') !== -1 || ph.indexOf('rcamento') !== -1){
-    window._orcSearch = val;
   } else {
     window.search = val;
   }
@@ -3593,7 +3038,6 @@ window.render = function render(){
   }
   if(view==="dashboard")mc.innerHTML=_d(rDash());
   else if(view==="ordens")mc.innerHTML=_d(rOrdens());
-  else if(view==="orcamentos")mc.innerHTML=_d(rOrcamentos());
   else if(view==="clientes")mc.innerHTML=_d(rClientes());
   else if(view==="retrabalho") mc.innerHTML=_d(rRetrabalho());
   else if(view==="relatorios"){mc.innerHTML=_d(rRelatorios()); setTimeout(function(){ if(window.initRelCharts) window.initRelCharts(); }, 500);}
@@ -4046,7 +3490,7 @@ window.updateDrawer = function updateDrawer(){
   // Drawer nav items
   const relBtn = document.getElementById("dnav-relatorios");
   if(relBtn) relBtn.style.display = isGestorOrAdmin() ? "flex" : "none";
-  ["dnav-dashboard","dnav-calendario","dnav-orcamentos","dnav-clientes"].forEach(id=>{
+  ["dnav-dashboard","dnav-calendario","dnav-clientes"].forEach(id=>{
     const btn = document.getElementById(id);
     if(btn) btn.style.display = field ? "none" : "flex";
   });
@@ -4063,7 +3507,7 @@ window.updateDrawer = function updateDrawer(){
 
 // Sync sol badge to drawer
 function syncDrawerBadge(){
-  const pending = solicitacoes.filter(s=>s.status==="pendente"&&s.type!=="Solicitação de Orçamento").length;
+  const pending = solicitacoes.filter(s=>s.status==="pendente").length;
   const db2 = document.getElementById("drawer-sol-badge");
   if(db2){ db2.textContent=pending; db2.style.display=pending>0?"inline":"none"; }
   const nb = document.getElementById("drawer-notif-badge");
@@ -4229,7 +3673,6 @@ onAuthStateChanged(auth, user => {
     const field = isField();
     g("nav-dashboard").style.display = field ? "none" : "";
     g("nav-calendario").style.display = field ? "none" : "";
-    g("nav-orcamentos").style.display = field ? "none" : "";
     g("nav-clientes").style.display   = field ? "none" : "";
     const relBtn = document.getElementById("nav-relatorios");
     if(relBtn) relBtn.style.display = isAdmin() ? "block" : "none";
@@ -4265,29 +3708,6 @@ onAuthStateChanged(auth, user => {
     if (unsubSol) unsubSol();
     unsubSol = onSnapshot(colSol, snap => {
       solicitacoes = snap.docs.map(d=>({id:d.id,...d.data()}));
-      // Auto-create orcamento for budget requests not yet converted
-      solicitacoes.forEach(async s => {
-        if(s.type==="Solicitação de Orçamento" && s.status==="pendente" && !s.orcamentoId){
-          try{
-            const orcRef = await addDoc(colOrc,{
-              client: s.client||"",
-              contact: s.contact||null,
-              address: s.address||null,
-              service: "Outros",
-              desc: s.desc||null,
-              photos: s.photos||null,
-              status: "agendamento_pendente",
-              createdBy: s.sentBy||"",
-              solicitacaoId: s.id,
-              items: [],
-              laborVal: 0,
-              total: 0,
-              createdAt: serverTimestamp()
-            });
-            await updateDoc(doc(db,"solicitacoes",s.id),{orcamentoId: orcRef.id, status:"convertida"});
-          }catch(e){ console.error("Auto-orc error:",e); }
-        }
-      });
       updateSolBadge();
       render();
     });
@@ -4295,20 +3715,6 @@ onAuthStateChanged(auth, user => {
     unsubCli = onSnapshot(colCli, snap => {
       clientes = snap.docs.map(d=>({id:d.id,...d.data()}));
       checkContractAlerts();
-      render();
-    });
-    if (unsubOrc) unsubOrc();
-    unsubOrc = onSnapshot(colOrc, snap => {
-      orcamentos = snap.docs.map(d=>({id:d.id,...d.data()}));
-      // Auto-close orcamento when linked OS is concluded
-      orcamentos.forEach(async orc => {
-        if(orc.status==="aprovado" && orc.osId) {
-          const os = orders.find(o=>o.id===orc.osId);
-          if(os && os.status==="Concluída" && orc.status!=="encerrado") {
-            await updateDoc(doc(db,"orcamentos",orc.id),{status:"encerrado"});
-          }
-        }
-      });
       render();
     });
   } else {
