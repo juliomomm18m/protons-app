@@ -361,6 +361,14 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     <button onclick="closeM('om')" style="background:none;border:none;cursor:pointer;font-size:22px;color:#8A95A8;">×</button>
   </div>
   <div class="mbdy">
+    <div id="ai-os-block" style="background:#EEF3FF;border:1px solid #C2D0F0;border-radius:10px;padding:12px;margin-bottom:14px;">
+      <div style="font-size:11px;font-weight:700;color:#1A2C7A;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;">✨ Preencher com IA</div>
+      <textarea id="ai-os-text" rows="2" placeholder="Ex: Posto Leão ligou, a câmera da garagem parou de gravar, é urgente. Mandar o Cleverson amanhã às 9h." style="width:100%;box-sizing:border-box;"></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
+        <span id="ai-os-status" style="font-size:11px;color:#8A95A8;flex:1;min-width:180px;">Descreva o pedido do cliente e a IA preenche o formulário para você revisar.</span>
+        <button type="button" id="ai-os-btn" class="btnp" onclick="preencherOSComIA()">✨ Preencher</button>
+      </div>
+    </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:13px;">
       <div class="fg"><label>Tipo</label><select id="ft" onchange="fchg()"><option>Manutenção</option><option>Nova Instalação</option><option>Corretiva</option></select></div>
       <div class="fg" style="display:flex;align-items:center;gap:10px;padding-top:18px;">
@@ -867,9 +875,9 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
 </div></div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 
 const fb = initializeApp({
   apiKey:"AIzaSyBvzGFTK7mhjlvQ3NsrUsoeBM8JU-OXVQE",authDomain:"os-10eb6.firebaseapp.com",
@@ -1595,6 +1603,7 @@ window.solAction = async function(fn, id){
     ["fsd","fss","fse","fas","fae"].forEach(id2=>sv(id2,""));
     sv("fc",s.client||"");sv("fa",s.address||"");sv("fct",s.contact||"");sv("fn",s.desc||"");
     fchg();updDur();
+    mostrarCaixaIA(true, s.desc||"");
     showModal("om");
     toast("Solicitação convertida em OS!");
   }
@@ -2142,11 +2151,14 @@ window.openNew=function(date){
   window._osCli=null;
   var _ab=document.getElementById("fa-addr-btns"); if(_ab) _ab.style.display="none";
   var _fg=document.getElementById("f-garantia"); if(_fg){ _fg.checked=false; toggleGarantia(false); }
-  sv("fsd",date||"");fchg();updDur();showModal("om");
+  sv("fsd",date||"");fchg();updDur();
+  mostrarCaixaIA(true);
+  showModal("om");
 };
 window.openEdit=function(id){
   const o=orders.find(x=>x.id===id);if(!o)return;
   editId=id;g("om-ttl").textContent=`Editar ${o.osNumber||o.id||id}`;
+  mostrarCaixaIA(false);
   sv("ft",o.type);sv("fp",o.priority);sv("fc",o.client);sv("fa",o.address);sv("fct",o.contact);
   sv("fs",o.service);sv("fst",o.status);sv("fte",o.team);sv("fh",o.helper);
   sv("fsd",o.scheduledDate);sv("fss",o.scheduledStart);sv("fse",o.scheduledEnd);
@@ -3650,6 +3662,147 @@ function autoEscalarCriticas(){
     }).catch(function(err){ console.error("Auto-crítica:", err); delete _escalando[o.id]; });
   });
 }
+
+// ── IA: preencher OS a partir de texto livre (Firebase AI Logic + Gemini) ──
+const AI_MODEL = "gemini-3.5-flash-lite";
+// Chave do site do Fraud Defense (antigo reCAPTCHA Enterprise) usada pelo App Check. Deixe "" até configurar.
+const RECAPTCHA_SITE_KEY = "6LegrT4uAAAAAPPdcoD9R8_IGk9Bp13TfBdQnC0J";
+const FB_CDN = "https://www.gstatic.com/firebasejs/12.19.0/";
+let _aiModel = null;
+
+window.mostrarCaixaIA = function(show, texto){
+  var b = document.getElementById("ai-os-block");
+  if(!b) return;
+  b.style.display = (show && isGestorOrAdmin()) ? "block" : "none";
+  var t = document.getElementById("ai-os-text"); if(t) t.value = texto || "";
+  var st = document.getElementById("ai-os-status");
+  if(st){ st.style.color = "#8A95A8"; st.textContent = "Descreva o pedido do cliente e a IA preenche o formulário para você revisar."; }
+};
+
+async function getAIModel(){
+  if(_aiModel) return _aiModel;
+  if(RECAPTCHA_SITE_KEY && !window._appCheckOn){
+    const ac = await import(FB_CDN + "firebase-app-check.js");
+    ac.initializeAppCheck(fb, { provider: new ac.ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    window._appCheckOn = true;
+  }
+  const ai = await import(FB_CDN + "firebase-ai.js");
+  const S = ai.Schema;
+  const servicos = Array.from(g("fs").options).map(o => o.value || o.text);
+  const tipos    = Array.from(g("ft").options).map(o => o.value || o.text);
+  const schema = S.object({ properties: {
+    cliente:    S.string({ description: "Nome do cliente" }),
+    servico:    S.enumString({ enum: servicos }),
+    tipo:       S.enumString({ enum: tipos }),
+    prioridade: S.enumString({ enum: ["Crítica","Alta","Média","Baixa"] }),
+    tecnico:    S.enumString({ enum: ["nenhum"].concat(Object.keys(TEAMS)) }),
+    data:       S.string({ description: "AAAA-MM-DD ou vazio" }),
+    hora:       S.string({ description: "HH:MM ou vazio" }),
+    descricao:  S.string({ description: "Resumo do pedido para o técnico" })
+  }});
+  _aiModel = ai.getGenerativeModel(ai.getAI(fb, { backend: new ai.GoogleAIBackend() }), {
+    model: AI_MODEL,
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.2 }
+  });
+  return _aiModel;
+}
+
+function _normTxt(s){ return (s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g," ").trim(); }
+function acharClientePorNome(nome){
+  var n = _normTxt(nome);
+  if(!n) return null;
+  var exato = clientes.find(function(x){ return _normTxt(x.name) === n; });
+  if(exato) return exato;
+  var parc = clientes.filter(function(x){ var cn=_normTxt(x.name); return cn && (cn.includes(n) || n.includes(cn)); });
+  return parc.length === 1 ? parc[0] : null;
+}
+
+window.preencherOSComIA = async function(){
+  var txt = (g("ai-os-text").value || "").trim();
+  var btn = g("ai-os-btn"), st = g("ai-os-status");
+  if(!txt){ toast("Descreva o pedido primeiro", false); return; }
+  btn.disabled = true; btn.textContent = "⏳ Lendo..."; st.style.color = "#8A95A8"; st.textContent = "A IA está lendo o pedido...";
+  try{
+    const model = await getAIModel();
+    const dias = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+    const hoje = new Date();
+    const tecnicos = Object.keys(TEAMS).map(function(id){ return id + " = " + TEAMS[id].tech; }).join(", ");
+    const nomes = clientes.map(function(x){ return x.name; }).filter(Boolean).slice(0, 600).join(" | ");
+    const prompt =
+      "Você é o assistente de agendamento da Prótons Soluções Tecnológicas (segurança eletrônica: câmeras, alarmes, cercas, interfones, portões, controle de acesso).\n" +
+      "Leia o pedido abaixo e extraia os dados para abrir uma Ordem de Serviço.\n" +
+      "Hoje é " + dias[hoje.getDay()] + ", " + tstr() + ".\n\n" +
+      "Regras:\n" +
+      "- cliente: use o nome EXATAMENTE como aparece na lista de clientes cadastrados, se algum corresponder ao pedido. Se nenhum corresponder, escreva o nome como está no pedido.\n" +
+      "- servico: o que melhor descreve o pedido; se não der para saber, use \"Outros\".\n" +
+      "- tipo: \"Nova Instalação\" quando for instalar algo novo; para defeito, conserto ou revisão use \"Manutenção\" ou \"Corretiva\".\n" +
+      "- prioridade: \"Crítica\" se o sistema está parado ou a segurança do cliente está comprometida ou o pedido diz urgente; \"Alta\" se é importante mas não parado; \"Média\" quando não houver indicação; \"Baixa\" se o cliente diz que não tem pressa.\n" +
+      "- tecnico: o id do técnico citado no pedido; \"nenhum\" se nenhum for citado.\n" +
+      "- data: AAAA-MM-DD se o pedido citar um dia (resolva \"hoje\", \"amanhã\", \"segunda\" etc. a partir de hoje); senão \"\".\n" +
+      "- hora: HH:MM se o pedido citar horário; senão \"\".\n" +
+      "- descricao: resumo claro e curto do que o cliente precisa, em português, para o técnico ler. Não invente informações.\n\n" +
+      "Técnicos: " + tecnicos + "\n" +
+      "Clientes cadastrados: " + (nomes || "(nenhum)") + "\n\n" +
+      "Pedido:\n\"\"\"" + txt + "\"\"\"";
+    const res = await Promise.race([
+      model.generateContent(prompt),
+      new Promise(function(_, rej){ setTimeout(function(){ var e = new Error("timeout"); e.code = "timeout"; rej(e); }, 45000); })
+    ]);
+    const r = JSON.parse(res.response.text());
+
+    // Cliente
+    var aviso = "";
+    var cli = acharClientePorNome(r.cliente);
+    if(cli){
+      sv("fc", cli.name); sv("fa", cli.fullAddress || cli.street || ""); sv("fct", cli.phone || "");
+      window._osCli = cli;
+      var btns = g("fa-addr-btns");
+      if(btns){
+        var has2 = cli.street2 || cli.hood2 || cli.city2 || cli.fullAddress2 || cli.addr2ref;
+        btns.style.display = has2 ? "flex" : "none";
+        if(has2 && window.setOsAddr) setOsAddr("primary");
+      }
+    } else if(r.cliente){
+      sv("fc", r.cliente); window._osCli = null;
+      aviso = " Cliente \"" + r.cliente + "\" não está cadastrado: confira endereço e contato.";
+    }
+    // Serviço e tipo (antes de fchg, que ajusta o campo de ajudante)
+    if(r.servico) sv("fs", r.servico);
+    if(r.tipo) sv("ft", r.tipo);
+    fchg();
+    // Prioridade, técnico, data, hora, descrição
+    if(r.prioridade) sv("fp", r.prioridade);
+    if(r.tecnico && TEAMS[r.tecnico]) sv("fte", r.tecnico);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(r.data || "")) sv("fsd", r.data);
+    if(/^\d{2}:\d{2}$/.test(r.hora || "")) sv("fss", r.hora);
+    if(r.descricao) sv("fn", r.descricao);
+    updDur();
+
+    var falta = [];
+    if(!gv("fte")) falta.push("técnico");
+    if(!gv("fsd")) falta.push("data");
+    st.style.color = "#1A9E4A";
+    st.textContent = "✓ Formulário preenchido. Revise antes de salvar." + (falta.length ? " Faltou: " + falta.join(" e ") + "." : "") + aviso;
+  }catch(err){
+    console.error("IA:", err);
+    var code = (err && err.code) || "";
+    var status = (err && err.customErrorData && err.customErrorData.status) || 0;
+    var m = String((err && err.message) || err);
+    st.style.color = "#E03030";
+    if(code === "timeout")
+      st.textContent = "A IA demorou demais para responder. Tente de novo; se continuar, preencha manualmente.";
+    else if(code === "api-not-enabled" || status === 401 || status === 403 || /appcheck|app-check/i.test(code + " " + m))
+      st.textContent = "A IA ainda não está liberada no Firebase (AI Logic / App Check). Preencha manualmente por enquanto.";
+    else if(status === 429 || /RESOURCE_EXHAUSTED/.test(m))
+      st.textContent = "Limite de uso da IA atingido. Tente de novo em alguns minutos.";
+    else if(!status && (code === "error" || err instanceof TypeError || /Failed to fetch|fetch failed|NetworkError|Load failed|dynamically imported module/i.test(m)))
+      st.textContent = "Sem conexão com a IA. Verifique a internet e tente de novo.";
+    else
+      st.textContent = "Não foi possível ler o pedido com a IA. Tente reescrever ou preencha manualmente.";
+  }finally{
+    btn.disabled = false; btn.textContent = "✨ Preencher";
+  }
+};
 
 onAuthStateChanged(auth, user => {
   if (user) {
