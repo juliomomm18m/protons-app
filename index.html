@@ -708,7 +708,6 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
             <option value="aluguel">Aluguel</option>
             <option value="contrato">Contrato de Manutenção</option>
           </select></div>
-          <div class="fg"><label id="cli-doc-label">CPF</label><input type="text" id="cli-doc" placeholder="000.000.000-00"/></div>
           <div class="fg"><label>Data de Nascimento / Fundação</label><input type="date" id="cli-birth"/></div>
           <div class="fg"><label>E-mail</label><input type="email" id="cli-email" placeholder="email@exemplo.com"/></div>
           <div class="fg"><label>Tipo de Contrato</label><div id="cli-contract-info" style="display:none;background:#EDFBF3;border:1px solid #B8E8CC;border-radius:8px;padding:8px 10px;font-size:11px;color:#1A9E4A;font-weight:600;margin-top:2px;">⭐ Cliente com prioridade de atendimento</div></div>
@@ -886,7 +885,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 
 const fb = initializeApp({
@@ -2508,8 +2507,6 @@ window.cliCtypeChange = function(){
   const info = document.getElementById("cli-contract-info");
   const block = document.getElementById("cli-contract-block");
   const ptype = document.getElementById("cli-ptype")?.value||"pf";
-  const docLabel = document.getElementById("cli-doc-label");
-  if(docLabel) docLabel.textContent = ptype==="pj"?"CNPJ":"CPF";
   const isContract = val==="aluguel"||val==="contrato";
   if(info) info.style.display = isContract ? "block" : "none";
   if(block) block.style.display = isContract ? "block" : "none";
@@ -2522,7 +2519,7 @@ window.openNewCli = function(prefill, callback){
   const isGestor = isGestorOrAdmin();
   document.getElementById("cli-obs-block").style.display = isGestor ? "block" : "none";
   // Clear all fields
-  ["cli-name","cli-fantasia","cli-doc","cli-email","cli-phone","cli-phone2","cli-phone2-name",
+  ["cli-name","cli-fantasia","cli-email","cli-phone","cli-phone2","cli-phone2-name",
    "cli-street","cli-hood","cli-city","cli-state","cli-zip","cli-obs","cli-street2","cli-hood2","cli-city2","cli-state2","cli-zip2","cli-addr2-ref",
    "cli-monthly","cli-pay-day","cli-contract-services","cli-contract-obs"].forEach(id=>sv(id,""));
   sv("cli-ptype","pf"); sv("cli-ctype","normal");
@@ -2544,7 +2541,7 @@ window.editCli = function(id){
   document.getElementById("cli-modal-title").textContent = "Editar Cliente";
   document.getElementById("cli-obs-block").style.display = (userProfile&&userProfile.role==="gestor") ? "block" : "none";
   sv("cli-name",c.name); sv("cli-fantasia",c.fantasia||""); sv("cli-ptype",c.ptype||"pf"); sv("cli-ctype",c.ctype||"normal");
-  sv("cli-doc",c.doc); sv("cli-email",c.email); sv("cli-phone",c.phone); sv("cli-phone2",c.phone2);
+  sv("cli-email",c.email); sv("cli-phone",c.phone); sv("cli-phone2",c.phone2);
   sv("cli-phone2-name",c.phone2name); sv("cli-street",c.street?(c.street.replace(/\s*\d+\s*$/,"").trim()||c.street):"");
   sv("cli-street-num",c.street?(c.street.match(/\d+\s*$/)&&c.street.match(/\d+\s*$/)[0].trim()||""):""); sv("cli-hood",c.hood);
   sv("cli-city",c.city); sv("cli-state",c.state); sv("cli-zip",c.zip); sv("cli-obs",c.obs);
@@ -2569,7 +2566,6 @@ window.saveCli = async function(){
     fantasia: (document.getElementById("cli-fantasia").value || "").trim() || null,
     ptype: document.getElementById("cli-ptype").value,
     ctype: document.getElementById("cli-ctype").value,
-    doc:   isGestor ? (document.getElementById("cli-doc").value||null) : null,
     birth: isGestor ? (document.getElementById("cli-birth").value||null) : null,
     email: isGestor ? (document.getElementById("cli-email").value||null) : null,
     phone: document.getElementById("cli-phone").value||null,
@@ -2637,7 +2633,6 @@ window.openCliDetail = function(id){
         ${isGestor&&c.phone2?`<div style="font-size:11px;color:#8A95A8">${c.phone2name||"Secundário"}: ${c.phone2}</div>`:""}
         ${isGestor&&c.email?`<div style="font-size:11px;color:#8A95A8;margin-top:2px">✉️ ${c.email}</div>`:""}
         ${isGestor&&c.birth?`<div style="font-size:11px;color:#8A95A8;margin-top:2px">🎂 ${c.birth}</div>`:""}
-        ${isGestor&&c.doc?`<div style="font-size:11px;color:#8A95A8;margin-top:2px">${c.ptype==="pj"?"CNPJ":"CPF"}: ${c.doc}</div>`:""}
       </div>
       <div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:9px;padding:12px;">
         <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:8px;">📍 Endereço</div>
@@ -2893,7 +2888,6 @@ function rClientes(){
       ${addr?`<div style="font-size:10px;color:#8A95A8;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${addr}</div>`:""}
       <div style="display:flex;gap:6px;align-items:center;">
         <span style="font-size:10px;color:#1A2C7A;background:#EEF3FF;padding:2px 7px;border-radius:4px;font-weight:600;">${cliOrders} OS</span>
-        ${isGestor&&c.doc?`<span style="font-size:10px;color:#8A95A8">${c.ptype==="pj"?"CNPJ":"CPF"}: ${c.doc}</span>`:""}
       </div>
     </div>`;
   });
@@ -3683,6 +3677,21 @@ function diasEsperando(o){
 
 // OS aguardando há mais de PRAZO_DIAS_UTEIS dias úteis vira Crítica (só gestor/admin grava)
 var _escalando = {};
+// LGPD: apaga CPF/CNPJ que ficaram gravados em cadastros antigos (campo "doc")
+const _apagandoDoc = new Set();
+async function apagarDocsClientes(){
+  if(!isGestorOrAdmin()) return;
+  const alvos = clientes.filter(c=>Object.prototype.hasOwnProperty.call(c,"doc") && !_apagandoDoc.has(c.id));
+  if(!alvos.length) return;
+  alvos.forEach(c=>_apagandoDoc.add(c.id)); // marca todos antes, evita chamada dupla
+  let ok = 0;
+  for(const c of alvos){
+    try{ await updateDoc(doc(db,"clientes",c.id),{doc:deleteField()}); ok++; }
+    catch(e){ console.warn("Falha ao apagar CPF/CNPJ do cliente",c.id,e); } // tenta de novo no próximo login
+  }
+  if(ok) toast("CPF/CNPJ apagado de "+ok+" cadastro(s)");
+}
+
 function autoEscalarCriticas(){
   if(!isGestorOrAdmin()) return;
   orders.forEach(function(o){
@@ -3965,6 +3974,7 @@ onAuthStateChanged(auth, user => {
       clientes = snap.docs.map(d=>({id:d.id,...d.data()}));
       checkContractAlerts();
       render();
+      apagarDocsClientes();
     });
   } else {
     currentUser = null;
