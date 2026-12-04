@@ -381,7 +381,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
         <div style="display:flex;gap:8px;">
           <input type="text" id="fc" placeholder="Nome do cliente" style="flex:1;padding:9px 11px;border-radius:8px;border:1px solid #DDE1EC;font-size:13px;outline:none;font-family:'Syne',sans-serif;"/>
           <button type="button" onclick="openCliPicker(function(c){
-  document.getElementById('fc').value=c.name||'';
+  document.getElementById('fc').value=c.fantasia||c.name||'';
   document.getElementById('fa').value=c.fullAddress||c.street||'';
   document.getElementById('fct').value=c.phone||'';
   window._osCli = c;
@@ -698,6 +698,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
         <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#1A2C7A;margin-bottom:12px;letter-spacing:.8px;">👤 Dados Básicos</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;">
           <div class="fg" style="grid-column:1/-1"><label>Nome Completo / Razão Social *</label><input type="text" id="cli-name" placeholder="Nome do cliente"/></div>
+          <div class="fg" style="grid-column:1/-1"><label>Nome Fantasia <span style="font-weight:400;color:#8A95A8;">(como o cliente é conhecido — aparece nas OS)</span></label><input type="text" id="cli-fantasia" placeholder="Ex: Posto Leão"/></div>
           <div class="fg"><label>Tipo de Pessoa</label><select id="cli-ptype">
             <option value="pf">Pessoa Física</option>
             <option value="pj">Pessoa Jurídica</option>
@@ -1324,6 +1325,7 @@ window.openOsDetail = function(id){
         </div>`;
       })() : ""}
       <div style="font-size:13px;font-weight:700;">${o.client||""}</div>
+      ${(()=>{const _c=buscarClientePorNomeOS(o.client); if(!_c||!_c.fantasia) return ""; const outro=clienteTemNome({name:_c.fantasia},o.client)?_c.name:_c.fantasia; return `<div style="font-size:11px;color:#8A95A8;margin-top:1px;">${outro}</div>`;})()}
       <div style="font-size:11px;color:#8A95A8;margin-top:3px;">📍 ${o.address||""}</div>
       <div style="font-size:11px;color:#8A95A8;margin-top:2px;">📞 ${o.contact||""}</div>
       ${o.contact?`<a href="${waUrl(o.contact, waMsg(o,userProfile))}" target="_blank" style="font-size:10px;color:#1A9E4A;text-decoration:none;font-weight:600;margin-top:4px;display:inline-block;">💬 WhatsApp</a>`:""}
@@ -1633,6 +1635,19 @@ function toast(msg,ok){
 }
 window.g=function g(id){return document.getElementById(id);}
 
+// ── Nome do cliente: fantasia ou razão social ──────────────────────────────
+// Nome usado nas OS e nas telas: o fantasia, se houver; senão o nome/razão social
+function nomeExibicao(cl){ return (cl && (cl.fantasia || cl.name)) || ""; }
+// A OS (ou texto digitado) se refere a este cliente? Aceita a razão social ou o fantasia
+function clienteTemNome(cl, nome){
+  var n = (nome || "").trim().toLowerCase();
+  if(!cl || !n) return false;
+  return (cl.name || "").trim().toLowerCase() === n || (cl.fantasia || "").trim().toLowerCase() === n;
+}
+function buscarClientePorNomeOS(nome){ return clientes.find(function(cl){ return clienteTemNome(cl, nome); }) || null; }
+// Texto para busca (razão social + fantasia)
+function textoBuscaCliente(cl){ return ((cl.name || "") + " " + (cl.fantasia || "")).toLowerCase(); }
+
 window.showModal = function(id){
   const el = document.getElementById(id);
   if(!el) return;
@@ -1672,8 +1687,9 @@ window.saveOS=async function(){
 
   // Check for open OS from same client (only for new OS, not edits)
   if(!editId){
+    const _cliOS = buscarClientePorNomeOS(cl);
     const openOS = orders.filter(o=>
-      (o.client||"").toLowerCase()===cl.toLowerCase() &&
+      (_cliOS ? clienteTemNome(_cliOS, o.client) : (o.client||"").toLowerCase()===cl.toLowerCase()) &&
       o.status!=="Concluída" && o.status!=="Cancelada"
     );
     if(openOS.length > 0){
@@ -1978,8 +1994,7 @@ window.closeM=function(id){g(id).style.display="none";};
 window.fchg=function(){
   const serv=gv("fs"),tp=gv("ft"),req=needsH(serv,tp);
   // Auto-set priority based on client type
-  const clientName = gv("fc").toLowerCase();
-  const cliMatch = clientes.find(c=>(c.name||"").toLowerCase()===clientName);
+  const cliMatch = buscarClientePorNomeOS(gv("fc"));
   if(cliMatch && CLI_TYPES[cliMatch.ctype]?.priority){
     sv("fp","Alta");
   }
@@ -2507,7 +2522,7 @@ window.openNewCli = function(prefill, callback){
   const isGestor = isGestorOrAdmin();
   document.getElementById("cli-obs-block").style.display = isGestor ? "block" : "none";
   // Clear all fields
-  ["cli-name","cli-doc","cli-email","cli-phone","cli-phone2","cli-phone2-name",
+  ["cli-name","cli-fantasia","cli-doc","cli-email","cli-phone","cli-phone2","cli-phone2-name",
    "cli-street","cli-hood","cli-city","cli-state","cli-zip","cli-obs","cli-street2","cli-hood2","cli-city2","cli-state2","cli-zip2","cli-addr2-ref",
    "cli-monthly","cli-pay-day","cli-contract-services","cli-contract-obs"].forEach(id=>sv(id,""));
   sv("cli-ptype","pf"); sv("cli-ctype","normal");
@@ -2528,7 +2543,7 @@ window.editCli = function(id){
   editCliId = id;
   document.getElementById("cli-modal-title").textContent = "Editar Cliente";
   document.getElementById("cli-obs-block").style.display = (userProfile&&userProfile.role==="gestor") ? "block" : "none";
-  sv("cli-name",c.name); sv("cli-ptype",c.ptype||"pf"); sv("cli-ctype",c.ctype||"normal");
+  sv("cli-name",c.name); sv("cli-fantasia",c.fantasia||""); sv("cli-ptype",c.ptype||"pf"); sv("cli-ctype",c.ctype||"normal");
   sv("cli-doc",c.doc); sv("cli-email",c.email); sv("cli-phone",c.phone); sv("cli-phone2",c.phone2);
   sv("cli-phone2-name",c.phone2name); sv("cli-street",c.street?(c.street.replace(/\s*\d+\s*$/,"").trim()||c.street):"");
   sv("cli-street-num",c.street?(c.street.match(/\d+\s*$/)&&c.street.match(/\d+\s*$/)[0].trim()||""):""); sv("cli-hood",c.hood);
@@ -2551,6 +2566,7 @@ window.saveCli = async function(){
   const isGestor = isGestorOrAdmin();
   const data = {
     name,
+    fantasia: (document.getElementById("cli-fantasia").value || "").trim() || null,
     ptype: document.getElementById("cli-ptype").value,
     ctype: document.getElementById("cli-ctype").value,
     doc:   isGestor ? (document.getElementById("cli-doc").value||null) : null,
@@ -2602,11 +2618,11 @@ window.openCliDetail = function(id){
   const c = clientes.find(x=>x.id===id); if(!c) return;
   const isGestor = isGestorOrAdmin();
   const ct = CLI_TYPES[c.ctype]||CLI_TYPES.normal;
-  document.getElementById("cli-detail-name").textContent = c.name;
-  document.getElementById("cli-detail-sub").textContent = (c.ptype==="pj"?"Pessoa Jurídica":"Pessoa Física")+" · "+ct.l;
+  document.getElementById("cli-detail-name").textContent = nomeExibicao(c);
+  document.getElementById("cli-detail-sub").textContent = (c.fantasia ? c.name+" · " : "")+(c.ptype==="pj"?"Pessoa Jurídica":"Pessoa Física")+" · "+ct.l;
 
   // History
-  const cliOrders = orders.filter(o=>(o.client||"").toLowerCase()===c.name.toLowerCase());
+  const cliOrders = orders.filter(o=>clienteTemNome(c, o.client));
   const isContract = c.ctype==="aluguel"||c.ctype==="contrato";
 
   let body = `
@@ -2786,7 +2802,7 @@ window.openCliPicker = function(callback){
 
 window.renderCliPicker = function(){
   const search = (document.getElementById("cli-picker-search").value||"").toLowerCase();
-  const list   = clientes.filter(c=>(c.name||"").toLowerCase().includes(search)).slice(0,10);
+  const list   = clientes.filter(c=>textoBuscaCliente(c).includes(search)).slice(0,10);
   const container = document.getElementById("cli-picker-list");
   if(!container) return;
   let h = "";
@@ -2798,7 +2814,8 @@ window.renderCliPicker = function(){
     const addr = [c.street,c.hood,c.city].filter(Boolean).join(", ");
     h+=`<div onclick="selectCli('${c.id}')" style="padding:10px 12px;border-radius:9px;border:1px solid #DDE1EC;background:#fff;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:background .15s;" onmouseover="this.style.background='#F5F7FA'" onmouseout="this.style.background='#fff'">
       <div>
-        <div style="font-size:13px;font-weight:700;color:#1A2340">${c.name}</div>
+        <div style="font-size:13px;font-weight:700;color:#1A2340">${nomeExibicao(c)}</div>
+        ${c.fantasia?`<div style="font-size:10px;color:#8A95A8;margin-top:1px">${c.name}</div>`:""}
         <div style="font-size:10px;color:#8A95A8;margin-top:2px">${addr||"Sem endereço"}</div>
       </div>
       <div style="text-align:right">
@@ -2825,7 +2842,7 @@ function rClientes(){
   const searchCli  = window._cliSearch||"";
   
   let list = clientes.filter(c=>{
-    if(searchCli && !(c.name||"").toLowerCase().includes(searchCli.toLowerCase())) return false;
+    if(searchCli && !textoBuscaCliente(c).includes(searchCli.toLowerCase())) return false;
     if(filterType!=="todos" && c.ctype!==filterType) return false;
     return true;
   }).sort((a,b)=>{
@@ -2863,11 +2880,12 @@ function rClientes(){
   list.forEach(c=>{
     const ct = CLI_TYPES[c.ctype]||CLI_TYPES.normal;
     const addr = [c.street,c.hood,c.city].filter(Boolean).join(", ");
-    const cliOrders = orders.filter(o=>(o.client||"").toLowerCase()===c.name.toLowerCase()).length;
+    const cliOrders = orders.filter(o=>clienteTemNome(c, o.client)).length;
     h+=`<div onclick="openCliDetail('${c.id}')" style="background:#fff;border:1px solid #DDE1EC;border-left:4px solid ${ct.c};border-radius:12px;padding:14px 16px;cursor:pointer;box-shadow:0 1px 4px rgba(26,44,122,.07);transition:box-shadow .2s;" onmouseover="this.style.boxShadow='0 4px 18px rgba(26,44,122,.1)'" onmouseout="this.style.boxShadow='0 1px 4px rgba(26,44,122,.07)'">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
         <div style="flex:1;min-width:0;">
-          <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>
+          <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomeExibicao(c)}</div>
+          ${c.fantasia?`<div style="font-size:10px;color:#8A95A8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>`:""}
           <div style="font-size:10px;color:#8A95A8;margin-top:2px">${c.phone||"Sem telefone"}</div>
         </div>
         <span style="font-size:9px;padding:2px 7px;border-radius:5px;font-weight:700;background:${ct.bg};color:${ct.c};flex-shrink:0;margin-left:8px;">${ct.priority?"⭐ ":""}${ct.l}</span>
@@ -2918,7 +2936,7 @@ function renderOSCard(o, t, sc, pc, up){
       ${canT?`<button data-fn="time" data-id="${o.id}" style="padding:6px 10px;border-radius:6px;border:1px solid #C8ECD7;background:#EBF8F1;color:#1A9E4A;cursor:pointer;font-size:11px;font-weight:700;flex:${isMob?'1':'unset'};">⏱ Horários</button>`:""}
       ${canObs?`<button data-fn="obs" data-id="${o.id}" style="padding:6px 10px;border-radius:6px;border:1px solid #F0DCA0;background:#FFFAEE;color:#E8A000;cursor:pointer;font-size:11px;font-weight:700;flex:${isMob?'1':'unset'};">📝 Obs</button>`:""}
       <div style="display:flex;gap:4px;${isMob?'':'margin-top:2px;'}">
-        <a href="${(()=>{const _cli=clientes.find(x=>x.name===o.client);return mapsUrl(o.address||'',_cli&&_cli.lat,_cli&&_cli.lng);})()}" target="_blank" style="padding:6px 10px;border-radius:6px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;text-decoration:none;font-size:11px;font-weight:700;">📍 Maps</a>
+        <a href="${(()=>{const _cli=buscarClientePorNomeOS(o.client);return mapsUrl(o.address||'',_cli&&_cli.lat,_cli&&_cli.lng);})()}" target="_blank" style="padding:6px 10px;border-radius:6px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;text-decoration:none;font-size:11px;font-weight:700;">📍 Maps</a>
         <a href="${waUrl(o.contact||'', waMsg(o,up))}" target="_blank" style="padding:6px 10px;border-radius:6px;border:1px solid #C8ECD7;background:#EBF8F1;color:#1A9E4A;text-decoration:none;font-size:11px;font-weight:700;">💬 WA</a>
       </div>
     </div>
@@ -3316,7 +3334,7 @@ function rOrdens(){
           <button data-fn="detail" data-id="${o.id}" style="flex:1;min-width:70px;padding:6px 4px;border-radius:6px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;cursor:pointer;font-size:10px;font-weight:700;">🔍 Detalhes</button>
           ${canTime(o)?`<button data-fn="time" data-id="${o.id}" style="flex:1;min-width:70px;padding:6px 4px;border-radius:6px;border:1px solid #C8ECD7;background:#EBF8F1;color:#1A9E4A;cursor:pointer;font-size:10px;font-weight:700;">⏱ Horários</button>`:""}
           ${canAddObs(o)&&isField()?`<button data-fn="obs" data-id="${o.id}" style="flex:1;min-width:60px;padding:6px 4px;border-radius:6px;border:1px solid #F0DCA0;background:#FFFAEE;color:#E8A000;cursor:pointer;font-size:10px;font-weight:700;">📝 Obs</button>`:""}
-          <a href="${(()=>{const _cli=clientes.find(x=>x.name===o.client);return mapsUrl(o.address||'',_cli&&_cli.lat,_cli&&_cli.lng);})()}" target="_blank" style="flex:1;min-width:55px;padding:6px 4px;border-radius:6px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;text-decoration:none;font-size:10px;font-weight:700;text-align:center;">📍 Maps</a>
+          <a href="${(()=>{const _cli=buscarClientePorNomeOS(o.client);return mapsUrl(o.address||'',_cli&&_cli.lat,_cli&&_cli.lng);})()}" target="_blank" style="flex:1;min-width:55px;padding:6px 4px;border-radius:6px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;text-decoration:none;font-size:10px;font-weight:700;text-align:center;">📍 Maps</a>
           <a href="${waUrl(o.contact||'', waMsg(o,userProfile))}" target="_blank" style="flex:1;min-width:45px;padding:6px 4px;border-radius:6px;border:1px solid #C8ECD7;background:#EBF8F1;color:#1A9E4A;text-decoration:none;font-size:10px;font-weight:700;text-align:center;">💬 WA</a>
           ${isGestorOrAdmin()&&canEdit(o)?`<button data-fn="edit" data-id="${o.id}" style="padding:6px 8px;border-radius:6px;border:1px solid #DDE1EC;cursor:pointer;font-size:11px;background:#F5F7FA;color:#1E6FBF">✏️</button>`:""}
           ${canDelete()?`<button data-fn="del" data-id="${o.id}" style="padding:6px 8px;border-radius:6px;border:1px solid #DDE1EC;cursor:pointer;font-size:11px;background:#F5F7FA;color:#E03030">🗑</button>`:""}
@@ -3438,7 +3456,7 @@ function rCal(){
           ${canTime(o)?`<button data-fn="time" data-id="${o.id}" style="width:100%;margin-top:6px;padding:6px;border-radius:7px;border:1px solid #A0CAEF;background:#EEF5FF;color:#1E6FBF;cursor:pointer;font-size:11px;font-weight:700;">⏱ Registrar Horários</button>`:""}
           ${canAddObs(o)&&(o.status==="Concluída"||o.status==="Cancelada")&&isField()?`<button data-fn="obs" data-id="${o.id}" style="width:100%;margin-top:6px;padding:6px;border-radius:7px;border:1px solid #F0DCA0;background:#FFFAEE;color:#E8A000;cursor:pointer;font-size:11px;font-weight:700;">📝 Adicionar Observação</button>`:""}
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-top:6px;">
-            <a href="${(()=>{const _cli=clientes.find(x=>x.name===o.client);return mapsUrl(o.address||'',_cli&&_cli.lat,_cli&&_cli.lng);})()}" target="_blank" style="padding:6px;border-radius:7px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;text-decoration:none;font-size:11px;font-weight:700;text-align:center;">📍 Google Maps</a>
+            <a href="${(()=>{const _cli=buscarClientePorNomeOS(o.client);return mapsUrl(o.address||'',_cli&&_cli.lat,_cli&&_cli.lng);})()}" target="_blank" style="padding:6px;border-radius:7px;border:1px solid #C2D0F0;background:#EEF3FF;color:#1A2C7A;text-decoration:none;font-size:11px;font-weight:700;text-align:center;">📍 Google Maps</a>
             <a href="${waUrl(o.contact||'', waMsg(o,userProfile))}" target="_blank" style="padding:6px;border-radius:7px;border:1px solid #C8ECD7;background:#EBF8F1;color:#1A9E4A;text-decoration:none;font-size:11px;font-weight:700;text-align:center;">💬 WhatsApp</a>
           </div>
         </div></div>`;
@@ -3729,9 +3747,11 @@ function _normTxt(s){ return (s||"").toLowerCase().normalize("NFD").replace(/[̀
 function acharClientePorNome(nome){
   var n = _normTxt(nome);
   if(!n) return null;
-  var exato = clientes.find(function(x){ return _normTxt(x.name) === n; });
+  var exato = clientes.find(function(x){ return _normTxt(x.name) === n || (x.fantasia && _normTxt(x.fantasia) === n); });
   if(exato) return exato;
-  var parc = clientes.filter(function(x){ var cn=_normTxt(x.name); return cn && (cn.includes(n) || n.includes(cn)); });
+  var parc = clientes.filter(function(x){
+    return [x.name, x.fantasia].some(function(v){ var cn=_normTxt(v); return cn && (cn.includes(n) || n.includes(cn)); });
+  });
   return parc.length === 1 ? parc[0] : null;
 }
 
@@ -3741,7 +3761,7 @@ async function lerPedidoComIA(txt){
   const dias = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
   const hoje = new Date();
   const tecnicos = Object.keys(TEAMS).map(function(id){ return id + " = " + TEAMS[id].tech; }).join(", ");
-  const nomes = clientes.map(function(x){ return x.name; }).filter(Boolean).slice(0, 600).join(" | ");
+  const nomes = clientes.reduce(function(a, x){ if(x.fantasia) a.push(x.fantasia); if(x.name) a.push(x.name); return a; }, []).slice(0, 800).join(" | ");
   const prompt =
     "Você é o assistente de agendamento da Prótons Soluções Tecnológicas (segurança eletrônica: câmeras, alarmes, cercas, interfones, portões, controle de acesso).\n" +
     "Leia o pedido abaixo e extraia os dados para abrir uma Ordem de Serviço.\n" +
@@ -3797,7 +3817,7 @@ window.preencherOSComIA = async function(){
     var aviso = "";
     var cli = acharClientePorNome(r.cliente);
     if(cli){
-      sv("fc", cli.name); sv("fa", cli.fullAddress || cli.street || ""); sv("fct", cli.phone || "");
+      sv("fc", nomeExibicao(cli)); sv("fa", cli.fullAddress || cli.street || ""); sv("fct", cli.phone || "");
       window._osCli = cli;
       var btns = g("fa-addr-btns");
       if(btns){
@@ -3847,7 +3867,7 @@ window.preencherSolComIA = async function(){
     var aviso = "";
     var cli = acharClientePorNome(r.cliente);
     if(cli){
-      sv("s-client", cli.name);
+      sv("s-client", nomeExibicao(cli));
       sv("s-contact", cli.phone || "");
       sv("s-address", cli.fullAddress || cli.street || "");
     } else if(r.cliente){
