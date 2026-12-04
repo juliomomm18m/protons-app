@@ -838,6 +838,15 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     <button onclick="closeM('sm')" style="background:none;border:none;cursor:pointer;font-size:22px;color:#8A95A8;">×</button>
   </div>
   <div class="mbdy" style="display:flex;flex-direction:column;gap:13px;">
+    <div id="ai-sol-block" style="background:#EEF3FF;border:1px solid #C2D0F0;border-radius:10px;padding:12px;">
+      <div style="font-size:11px;font-weight:700;color:#1A2C7A;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;">✨ Preencher com IA</div>
+      <textarea id="ai-sol-text" rows="2" placeholder="Ex: Na casa do seu João, o portão da garagem não está abrindo. Ele pediu para irem sexta de manhã." style="width:100%;box-sizing:border-box;"></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
+        <span id="ai-sol-status" style="font-size:11px;color:#8A95A8;flex:1;min-width:180px;">Escreva ou dite o pedido do cliente e a IA preenche para você revisar.</span>
+        <button type="button" id="ai-sol-btn" class="btnp" onclick="preencherSolComIA()">✨ Preencher</button>
+      </div>
+      <input type="hidden" id="s-servico"/><input type="hidden" id="s-prioridade"/>
+    </div>
     <div class="fg"><label>Nome do Cliente</label><input type="text" id="s-client" placeholder="Nome do cliente"/></div>
     <div class="fg"><label>Contato (WhatsApp)</label><input type="text" id="s-contact" placeholder="+55 48 99999-0000"/></div>
     <div class="fg"><label>Endereço</label><input type="text" id="s-address" placeholder="Rua, número, bairro"/></div>
@@ -1171,6 +1180,7 @@ window.openSolPanel = function(){
           <span style="font-size:9px;padding:3px 8px;border-radius:5px;font-weight:700;background:#FFFAEE;color:#E8A000">${s.type||"Solicitação"}</span>
         </div>
         <div style="font-size:12px;color:#555;background:#fff;border:1px solid #DDE1EC;border-radius:8px;padding:10px;margin-bottom:10px">${s.desc||""}</div>
+        ${(s.servico||s.prioridade)?`<div style="font-size:11px;color:#1A2C7A;font-weight:600;margin-bottom:8px">🔧 ${s.servico||""}${s.prioridade?` · Prioridade ${s.prioridade}`:""}</div>`:""}
         <div style="font-size:10px;color:#8A95A8;margin-bottom:10px">Enviado por <span style="font-weight:600;color:#1A2C7A">${s.sentBy||""}</span></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;">
           <button onclick="solAction('sol-os','${s.id}')" style="padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,#1E6FBF,#1A2C7A);color:#fff;cursor:pointer;font-size:11px;font-weight:700;">✅ Abrir OS</button>
@@ -1219,8 +1229,10 @@ window.openSolModal = function(){
   document.getElementById("sol-photos-preview").innerHTML = "";
   document.getElementById("sol-photo-input").value = "";
   document.getElementById("sol-photo-label").textContent = "Adicionar foto(s)";
-  ["s-client","s-contact","s-address","s-desc"].forEach(id=>sv(id,""));
+  ["s-client","s-contact","s-address","s-desc","s-servico","s-prioridade","ai-sol-text"].forEach(id=>sv(id,""));
   sv("s-type","Solicitação de Serviço");
+  var _ss = document.getElementById("ai-sol-status");
+  if(_ss){ _ss.style.color = "#8A95A8"; _ss.textContent = "Escreva ou dite o pedido do cliente e a IA preenche para você revisar."; }
   showModal("sm");
 };
 
@@ -1230,6 +1242,8 @@ window.saveSol = async function(){
   const address = g("s-address").value.trim();
   const type    = g("s-type").value;
   const desc    = g("s-desc").value.trim();
+  const servico = gv("s-servico") || null;
+  const prioridade = gv("s-prioridade") || null;
   if(!client||!desc){toast("Preencha pelo menos o nome e a descrição",false);return;}
   const solPhotos = (window._solPhotos||[]).map(p=>({
     data: p.data,
@@ -1239,7 +1253,7 @@ window.saveSol = async function(){
 
   try{
     await addDoc(colSol,{
-      client,contact,address,type,desc,
+      client,contact,address,type,desc,servico,prioridade,
       photos: solPhotos.length>0 ? solPhotos : null,
       status:"pendente",
       sentBy: userProfile?userProfile.name:"",
@@ -1253,6 +1267,8 @@ window.saveSol = async function(){
       "Contato: "+contact,
       "Endereco: "+address,
       "Tipo: "+type,
+      ...(servico ? ["Servico: "+servico] : []),
+      ...(prioridade ? ["Prioridade: "+prioridade] : []),
       "",
       "Descricao:",
       desc,
@@ -1264,7 +1280,7 @@ window.saveSol = async function(){
     toast("Solicitação enviada! ✓");
     window._solPhotos = [];
     closeM("sm");
-    ["s-client","s-contact","s-address","s-desc"].forEach(id=>sv(id,""));
+    ["s-client","s-contact","s-address","s-desc","s-servico","s-prioridade","ai-sol-text"].forEach(id=>sv(id,""));
   }catch(e){toast("Erro ao enviar",false);console.error(e);}
 };
 
@@ -1602,6 +1618,8 @@ window.solAction = async function(fn, id){
     sv("ft","Manutenção");sv("fp","Média");sv("fs","Outros");sv("fst","Aguardando");sv("fte","");sv("fh","");
     ["fsd","fss","fse","fas","fae"].forEach(id2=>sv(id2,""));
     sv("fc",s.client||"");sv("fa",s.address||"");sv("fct",s.contact||"");sv("fn",s.desc||"");
+    if(s.servico) sv("fs",s.servico);
+    if(s.prioridade) sv("fp",s.prioridade);
     fchg();updDur();
     mostrarCaixaIA(true, s.desc||"");
     showModal("om");
@@ -3717,38 +3735,63 @@ function acharClientePorNome(nome){
   return parc.length === 1 ? parc[0] : null;
 }
 
+// Lê o pedido em texto livre e devolve os campos extraídos pela IA
+async function lerPedidoComIA(txt){
+  const model = await getAIModel();
+  const dias = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+  const hoje = new Date();
+  const tecnicos = Object.keys(TEAMS).map(function(id){ return id + " = " + TEAMS[id].tech; }).join(", ");
+  const nomes = clientes.map(function(x){ return x.name; }).filter(Boolean).slice(0, 600).join(" | ");
+  const prompt =
+    "Você é o assistente de agendamento da Prótons Soluções Tecnológicas (segurança eletrônica: câmeras, alarmes, cercas, interfones, portões, controle de acesso).\n" +
+    "Leia o pedido abaixo e extraia os dados para abrir uma Ordem de Serviço.\n" +
+    "Hoje é " + dias[hoje.getDay()] + ", " + tstr() + ".\n\n" +
+    "Regras:\n" +
+    "- cliente: use o nome EXATAMENTE como aparece na lista de clientes cadastrados, se algum corresponder ao pedido. Se nenhum corresponder, escreva o nome como está no pedido.\n" +
+    "- servico: o que melhor descreve o pedido; se não der para saber, use \"Outros\".\n" +
+    "- tipo: \"Nova Instalação\" quando for instalar algo novo; para defeito, conserto ou revisão use \"Manutenção\" ou \"Corretiva\".\n" +
+    "- prioridade: \"Crítica\" se o sistema está parado ou a segurança do cliente está comprometida ou o pedido diz urgente; \"Alta\" se é importante mas não parado; \"Média\" quando não houver indicação; \"Baixa\" se o cliente diz que não tem pressa.\n" +
+    "- tecnico: o id do técnico citado no pedido; \"nenhum\" se nenhum for citado.\n" +
+    "- data: AAAA-MM-DD se o pedido citar um dia (resolva \"hoje\", \"amanhã\", \"segunda\" etc. a partir de hoje); senão \"\".\n" +
+    "- hora: HH:MM se o pedido citar horário; senão \"\".\n" +
+    "- descricao: resumo claro e curto do que o cliente precisa, em português, para o técnico ler. Não invente informações.\n\n" +
+    "Técnicos: " + tecnicos + "\n" +
+    "Clientes cadastrados: " + (nomes || "(nenhum)") + "\n\n" +
+    "Pedido:\n\"\"\"" + txt + "\"\"\"";
+  const res = await Promise.race([
+    model.generateContent(prompt),
+    new Promise(function(_, rej){ setTimeout(function(){ var e = new Error("timeout"); e.code = "timeout"; rej(e); }, 45000); })
+  ]);
+  return JSON.parse(res.response.text());
+}
+
+// Traduz o erro da IA numa mensagem para o usuário
+function mensagemErroIA(err){
+  var code = (err && err.code) || "";
+  var status = (err && err.customErrorData && err.customErrorData.status) || 0;
+  var m = String((err && err.message) || err);
+  if(code === "timeout")
+    return "A IA demorou demais para responder. Tente de novo; se continuar, preencha manualmente.";
+  if(code === "api-not-enabled" || status === 401 || status === 403 || /appcheck|app-check/i.test(code + " " + m))
+    return "A IA ainda não está liberada no Firebase (AI Logic / App Check). Preencha manualmente por enquanto.";
+  if(status === 429 || /RESOURCE_EXHAUSTED/.test(m))
+    return "Limite de uso da IA atingido. Tente de novo em alguns minutos.";
+  if(!status && (code === "error" || err instanceof TypeError || /Failed to fetch|fetch failed|NetworkError|Load failed|dynamically imported module/i.test(m)))
+    return "Sem conexão com a IA. Verifique a internet e tente de novo.";
+  return "Não foi possível ler o pedido com a IA. Tente reescrever ou preencha manualmente.";
+}
+
+function _iaInicio(btn, st){ btn.disabled = true; btn.textContent = "⏳ Lendo..."; st.style.color = "#8A95A8"; st.textContent = "A IA está lendo o pedido..."; }
+function _iaFim(btn){ btn.disabled = false; btn.textContent = "✨ Preencher"; }
+
+// Formulário de Nova OS (gestor/admin)
 window.preencherOSComIA = async function(){
   var txt = (g("ai-os-text").value || "").trim();
   var btn = g("ai-os-btn"), st = g("ai-os-status");
   if(!txt){ toast("Descreva o pedido primeiro", false); return; }
-  btn.disabled = true; btn.textContent = "⏳ Lendo..."; st.style.color = "#8A95A8"; st.textContent = "A IA está lendo o pedido...";
+  _iaInicio(btn, st);
   try{
-    const model = await getAIModel();
-    const dias = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
-    const hoje = new Date();
-    const tecnicos = Object.keys(TEAMS).map(function(id){ return id + " = " + TEAMS[id].tech; }).join(", ");
-    const nomes = clientes.map(function(x){ return x.name; }).filter(Boolean).slice(0, 600).join(" | ");
-    const prompt =
-      "Você é o assistente de agendamento da Prótons Soluções Tecnológicas (segurança eletrônica: câmeras, alarmes, cercas, interfones, portões, controle de acesso).\n" +
-      "Leia o pedido abaixo e extraia os dados para abrir uma Ordem de Serviço.\n" +
-      "Hoje é " + dias[hoje.getDay()] + ", " + tstr() + ".\n\n" +
-      "Regras:\n" +
-      "- cliente: use o nome EXATAMENTE como aparece na lista de clientes cadastrados, se algum corresponder ao pedido. Se nenhum corresponder, escreva o nome como está no pedido.\n" +
-      "- servico: o que melhor descreve o pedido; se não der para saber, use \"Outros\".\n" +
-      "- tipo: \"Nova Instalação\" quando for instalar algo novo; para defeito, conserto ou revisão use \"Manutenção\" ou \"Corretiva\".\n" +
-      "- prioridade: \"Crítica\" se o sistema está parado ou a segurança do cliente está comprometida ou o pedido diz urgente; \"Alta\" se é importante mas não parado; \"Média\" quando não houver indicação; \"Baixa\" se o cliente diz que não tem pressa.\n" +
-      "- tecnico: o id do técnico citado no pedido; \"nenhum\" se nenhum for citado.\n" +
-      "- data: AAAA-MM-DD se o pedido citar um dia (resolva \"hoje\", \"amanhã\", \"segunda\" etc. a partir de hoje); senão \"\".\n" +
-      "- hora: HH:MM se o pedido citar horário; senão \"\".\n" +
-      "- descricao: resumo claro e curto do que o cliente precisa, em português, para o técnico ler. Não invente informações.\n\n" +
-      "Técnicos: " + tecnicos + "\n" +
-      "Clientes cadastrados: " + (nomes || "(nenhum)") + "\n\n" +
-      "Pedido:\n\"\"\"" + txt + "\"\"\"";
-    const res = await Promise.race([
-      model.generateContent(prompt),
-      new Promise(function(_, rej){ setTimeout(function(){ var e = new Error("timeout"); e.code = "timeout"; rej(e); }, 45000); })
-    ]);
-    const r = JSON.parse(res.response.text());
+    const r = await lerPedidoComIA(txt);
 
     // Cliente
     var aviso = "";
@@ -3785,22 +3828,50 @@ window.preencherOSComIA = async function(){
     st.textContent = "✓ Formulário preenchido. Revise antes de salvar." + (falta.length ? " Faltou: " + falta.join(" e ") + "." : "") + aviso;
   }catch(err){
     console.error("IA:", err);
-    var code = (err && err.code) || "";
-    var status = (err && err.customErrorData && err.customErrorData.status) || 0;
-    var m = String((err && err.message) || err);
     st.style.color = "#E03030";
-    if(code === "timeout")
-      st.textContent = "A IA demorou demais para responder. Tente de novo; se continuar, preencha manualmente.";
-    else if(code === "api-not-enabled" || status === 401 || status === 403 || /appcheck|app-check/i.test(code + " " + m))
-      st.textContent = "A IA ainda não está liberada no Firebase (AI Logic / App Check). Preencha manualmente por enquanto.";
-    else if(status === 429 || /RESOURCE_EXHAUSTED/.test(m))
-      st.textContent = "Limite de uso da IA atingido. Tente de novo em alguns minutos.";
-    else if(!status && (code === "error" || err instanceof TypeError || /Failed to fetch|fetch failed|NetworkError|Load failed|dynamically imported module/i.test(m)))
-      st.textContent = "Sem conexão com a IA. Verifique a internet e tente de novo.";
-    else
-      st.textContent = "Não foi possível ler o pedido com a IA. Tente reescrever ou preencha manualmente.";
+    st.textContent = mensagemErroIA(err);
   }finally{
-    btn.disabled = false; btn.textContent = "✨ Preencher";
+    _iaFim(btn);
+  }
+};
+
+// Formulário de Nova Solicitação (técnicos e ajudantes)
+window.preencherSolComIA = async function(){
+  var txt = (g("ai-sol-text").value || "").trim();
+  var btn = g("ai-sol-btn"), st = g("ai-sol-status");
+  if(!txt){ toast("Descreva o pedido primeiro", false); return; }
+  _iaInicio(btn, st);
+  try{
+    const r = await lerPedidoComIA(txt);
+
+    var aviso = "";
+    var cli = acharClientePorNome(r.cliente);
+    if(cli){
+      sv("s-client", cli.name);
+      sv("s-contact", cli.phone || "");
+      sv("s-address", cli.fullAddress || cli.street || "");
+    } else if(r.cliente){
+      sv("s-client", r.cliente);
+      aviso = " Cliente não cadastrado: preencha contato e endereço.";
+    }
+
+    var desc = r.descricao || txt;
+    var pref = [];
+    if(/^\d{4}-\d{2}-\d{2}$/.test(r.data || "")) pref.push(r.data.split("-").reverse().join("/"));
+    if(/^\d{2}:\d{2}$/.test(r.hora || "")) pref.push("às " + r.hora);
+    if(pref.length) desc += "\nPreferência do cliente: " + pref.join(" ");
+    sv("s-desc", desc);
+    sv("s-servico", r.servico || "");
+    sv("s-prioridade", r.prioridade || "");
+
+    st.style.color = "#1A9E4A";
+    st.textContent = "✓ Preenchido" + (r.servico ? " · " + r.servico : "") + (r.prioridade ? " · Prioridade " + r.prioridade : "") + ". Revise antes de enviar." + aviso;
+  }catch(err){
+    console.error("IA:", err);
+    st.style.color = "#E03030";
+    st.textContent = mensagemErroIA(err);
+  }finally{
+    _iaFim(btn);
   }
 };
 
