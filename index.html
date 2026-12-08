@@ -885,7 +885,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, doc, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 
 const fb = initializeApp({
@@ -893,7 +893,16 @@ const fb = initializeApp({
   projectId:"os-10eb6",storageBucket:"os-10eb6.firebasestorage.app",
   messagingSenderId:"805069759877",appId:"1:805069759877:web:c793ad354d08ec8d2190ec"
 });
-const db=getFirestore(fb), col=collection(db,"ordens"), colSol=collection(db,"solicitacoes"), colCli=collection(db,"clientes"), auth=getAuth(fb);
+// Cache offline: o que for salvo sem internet fica gravado no aparelho
+// e é enviado sozinho quando a conexão voltar, mesmo se o app for fechado.
+let db;
+try{
+  db = initializeFirestore(fb,{localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
+}catch(e){
+  console.warn("Cache offline indisponível neste navegador:",e);
+  db = getFirestore(fb);
+}
+const col=collection(db,"ordens"), colSol=collection(db,"solicitacoes"), colCli=collection(db,"clientes"), auth=getAuth(fb);
 let solicitacoes=[], unsubSol=null, clientes=[], unsubCli=null;
 
 // User profiles
@@ -926,6 +935,81 @@ const DAYS=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
 const PR={"Crítica":{c:"#E03030",bg:"#FFF0F0",i:"🔴"},"Alta":{c:"#D45A1A",bg:"#FFF4EE",i:"🟠"},"Média":{c:"#E8A000",bg:"#FFFAEE",i:"🟡"},"Baixa":{c:"#1A9E4A",bg:"#EDFBF3",i:"🟢"}};
 const ST={"Aguardando":{c:"#8A95A8",bg:"#F3F4F7"},"Em Andamento":{c:"#1E6FBF",bg:"#EEF5FF"},"Concluída":{c:"#1A9E4A",bg:"#EDFBF3"},"Cancelada":{c:"#E03030",bg:"#FFF0F0"}};
 
+// ── OFFLINE ───────────────────────────────────────────────
+// Com o cache offline, a gravação vale no aparelho na hora, mas a promessa do
+// Firebase só termina quando o servidor confirma. Sem internet ela ficaria
+// esperando para sempre e travaria a tela. Por isso: espera um pouco e segue;
+// o Firebase envia depois. Se o servidor recusar mais tarde, avisa.
+function gravar(promessa){
+  let terminou = false;
+  const q = promessa.then(v=>{ terminou=true; return v; }, e=>{ terminou=true; throw e; });
+  const espera = navigator.onLine ? 4000 : 500;
+  return Promise.race([
+    q,
+    new Promise(res=>setTimeout(()=>{
+      if(!terminou){
+        q.catch(e=>{ console.error("Falha ao sincronizar:",e); try{ toast("Não foi possível salvar no servidor: "+(e.code||e.message),false); }catch(_){} });
+      }
+      res(undefined);
+    }, espera))
+  ]);
+}
+function atualizarAvisoOffline(){
+  let el = document.getElementById("aviso-offline");
+  if(!el){
+    el = document.createElement("div");
+    el.id = "aviso-offline";
+    el.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#D45A1A;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:7px 10px;font-family:inherit;display:none";
+    el.textContent = "📡 Sem internet — o que você salvar fica no aparelho e é enviado quando a conexão voltar";
+    document.body.appendChild(el);
+  }
+  el.style.display = navigator.onLine ? "none" : "block";
+}
+window.addEventListener("offline", atualizarAvisoOffline);
+window.addEventListener("online", ()=>{
+  atualizarAvisoOffline();
+  _recalcDesloc.clear();
+  recalcularDeslocamentosPendentes();
+});
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", atualizarAvisoOffline);
+else atualizarAvisoOffline();
+
+// Deslocamento que não pôde ser calculado sem internet (dispPendente)
+const _recalcDesloc = new Set();
+let _recalcRodando = false;
+async function recalcularDeslocamentosPendentes(){
+  if(_recalcRodando || !navigator.onLine || typeof orders==="undefined") return;
+  const alvos = orders.filter(o=>o.dispPendente && o.address && !_recalcDesloc.has(o.id));
+  if(!alvos.length) return;
+  _recalcRodando = true;
+  alvos.forEach(o=>_recalcDesloc.add(o.id));
+  let ok = 0;
+  try{
+    for(const o of alvos){
+      if(!navigator.onLine) break;
+      const info = await calcRouteDistance(o.address);
+      if(!navigator.onLine) break; // caiu no meio: tenta de novo quando voltar
+      const upd = {dispPendente: deleteField()};
+      if(info){
+        upd.dispKm = info.distKm;
+        upd.dispRound = info.distRound;
+        upd.dispValue = info.value;
+        upd.laborTotal = Math.round(((o.laborSuggested||0) + info.value)*100)/100;
+        ok++;
+      }
+      try{ await gravar(updateDoc(doc(db,"ordens",o.id), upd)); }catch(e){ console.warn("Deslocamento pendente:",o.id,e); }
+      await new Promise(r=>setTimeout(r,1100)); // limite do serviço de mapas: 1 consulta por segundo
+    }
+  } finally { _recalcRodando = false; }
+  if(ok) try{ toast("🚗 Deslocamento calculado em "+ok+" OS"); }catch(_){}
+}
+
+// Converte "AAAA-MM-DD" para "DD/MM/AAAA" (outros textos ficam como estão)
+function dataBR(v){
+  if(!v) return v;
+  const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[3]+"/"+m[2]+"/"+m[1] : v;
+}
 function tstr(){const d=new Date();return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;}
 function p(n){return String(n).padStart(2,"0");}
 function ago(ts){
@@ -958,7 +1042,7 @@ function waMsg(o, profile){
   if(!profile) return "";
   const client = o.client||"";
   const service = o.service||"servico";
-  const date = o.scheduledDate||"em breve";
+  const date = dataBR(o.scheduledDate)||"em breve";
   const time = o.scheduledStart?" as "+o.scheduledStart:"";
   if(profile.role==="gestor"||profile.role==="admin"){
     return "Ola "+client+", aqui e a Protons Solucoes Tecnologicas. Entramos em contato referente a sua OS de "+service+" agendada para "+date+time+". Qualquer duvida estamos a disposicao!";
@@ -1252,13 +1336,13 @@ window.saveSol = async function(){
   }));
 
   try{
-    await addDoc(colSol,{
+    await gravar(addDoc(colSol,{
       client,contact,address,type,desc,servico,prioridade,
       photos: solPhotos.length>0 ? solPhotos : null,
       status:"pendente",
       sentBy: userProfile?userProfile.name:"",
       createdAt: serverTimestamp()
-    });
+    }));
     // Notify gestor via WhatsApp
     const msgParts = [
       "NOVA SOLICITACAO - Protons OS",
@@ -1305,7 +1389,7 @@ window.openOsDetail = function(id){
   body += `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:6px;background:${pc.bg};color:${pc.c}">${pc.i} ${o.priority}</span>
     <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:6px;background:${sc.bg};color:${sc.c}">${o.status}</span>
-    ${o.scheduledDate?`<span style="font-size:11px;color:#1A2C7A;background:#EEF3FF;padding:3px 10px;border-radius:6px;font-weight:600;">📅 ${o.scheduledDate}${o.scheduledStart?" "+o.scheduledStart:""}</span>`:""}
+    ${o.scheduledDate?`<span style="font-size:11px;color:#1A2C7A;background:#EEF3FF;padding:3px 10px;border-radius:6px;font-weight:600;">📅 ${dataBR(o.scheduledDate)}${o.scheduledStart?" "+o.scheduledStart:""}</span>`:""}
   </div>`;
 
   // ── Cliente + Equipe ──
@@ -1366,7 +1450,7 @@ window.openOsDetail = function(id){
     body+=`<div style="position:relative;margin-bottom:12px;">
       <div style="position:absolute;left:-20px;top:2px;width:10px;height:10px;border-radius:50%;background:#7C3AED;border:2px solid #fff;"></div>
       <div style="font-size:11px;font-weight:700;color:#7C3AED;">📅 Agendado</div>
-      <div style="font-size:11px;color:#555;margin-top:2px;">${o.scheduledDate}${o.scheduledStart?" às "+o.scheduledStart:""}</div>
+      <div style="font-size:11px;color:#555;margin-top:2px;">${dataBR(o.scheduledDate)}${o.scheduledStart?" às "+o.scheduledStart:""}</div>
     </div>`;
   }
 
@@ -1475,7 +1559,7 @@ window.openOsDetail = function(id){
     body += `<div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:10px;padding:14px;">
     <div style="font-size:10px;color:#1A2C7A;font-weight:700;text-transform:uppercase;margin-bottom:10px;letter-spacing:.8px;">📷 Fotos (${o.obsPhotos.length})</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;">
-    ${o.obsPhotos.map(ph=>`<img src="${ph.data}" onclick="openPhotoFull('${ph.data}')" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid #DDE1EC;" title="${ph.author||""} - ${ph.date||""}">`).join("")}
+    ${o.obsPhotos.map(ph=>`<img src="${ph.data}" onclick="openPhotoFull('${ph.data}')" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid #DDE1EC;" title="${ph.author||""} - ${dataBR(ph.date)||""}">`).join("")}
     </div></div>`;
   }
 
@@ -1485,7 +1569,7 @@ window.openOsDetail = function(id){
     <div style="font-size:10px;color:#1A2C7A;font-weight:700;text-transform:uppercase;margin-bottom:10px;letter-spacing:.8px;">🔄 Histórico de Alterações</div>`;
     [...o.changeLog].reverse().forEach(function(entry){
       body += `<div style="padding:8px 0;border-bottom:1px solid #EEE;">
-        <div style="font-size:10px;color:#8A95A8;margin-bottom:4px;">${entry.date||""} · <span style="color:#1A2C7A;font-weight:600">${entry.author||""}</span></div>
+        <div style="font-size:10px;color:#8A95A8;margin-bottom:4px;">${dataBR(entry.date)||""} · <span style="color:#1A2C7A;font-weight:600">${entry.author||""}</span></div>
         ${(entry.changes||[]).map(c=>`<div style="font-size:11px;color:#1A2340;">• ${c}</div>`).join("")}
       </div>`;
     });
@@ -1597,7 +1681,7 @@ window.saveObs = async function(){
   const existingObs = o.obsPhotos ? [...o.obsPhotos] : [];
   const updateData = {notes:fullNotes};
   if(obsPhotos.length>0) updateData.obsPhotos = [...existingObs, ...obsPhotos];
-  await updateDoc(doc(db,"ordens",obsTargetId), updateData);
+  await gravar(updateDoc(doc(db,"ordens",obsTargetId), updateData));
   toast("Observação salva ✓");
   window._obsPhotos = [];
   closeM("obs-modal");
@@ -1606,13 +1690,13 @@ window.saveObs = async function(){
 window.solAction = async function(fn, id){
   if(fn==="sol-del"){
     if(!confirm("Descartar esta solicitação?")) return;
-    await updateDoc(doc(db,"solicitacoes",id),{status:"descartada"});
+    await gravar(updateDoc(doc(db,"solicitacoes",id),{status:"descartada"}));
     toast("Solicitação descartada");
     openSolPanel();
   } else if(fn==="sol-os"){
     const s = solicitacoes.find(x=>x.id===id);
     if(!s) return;
-    await updateDoc(doc(db,"solicitacoes",id),{status:"convertida"});
+    await gravar(updateDoc(doc(db,"solicitacoes",id),{status:"convertida"}));
     closeM("sol-panel");
     editId=null;
     g("om-ttl").textContent="Nova Ordem de Serviço";
@@ -1724,11 +1808,11 @@ window.saveOS=async function(){
     createdBy:userProfile?userProfile.name:"Sistema",
     osNumber};
   try{
-    if(editId){await updateDoc(doc(db,"ordens",editId),data);toast("OS atualizada ✓");}
+    if(editId){await gravar(updateDoc(doc(db,"ordens",editId),data));toast("OS atualizada ✓");}
     else{
       data.createdAt=serverTimestamp();
       data.createdBy=userProfile?userProfile.name:"";
-      await addDoc(col,data);
+      await gravar(addDoc(col,data));
       toast("OS criada ✓");
     }
     closeM("om");
@@ -1736,7 +1820,7 @@ window.saveOS=async function(){
 };
 window.delOS=async function(id){
   if(!confirm("Excluir esta OS?"))return;
-  await deleteDoc(doc(db,"ordens",id));toast("OS excluída");
+  await gravar(deleteDoc(doc(db,"ordens",id)));toast("OS excluída");
 };
 window.saveTime=async function(){
   const as=gv("tas")||null, ae=gv("tae")||null;
@@ -1876,7 +1960,7 @@ window.saveTime=async function(){
     timeUpdateData.changeLog = changeLog2;
   }
 
-  await updateDoc(doc(db,"ordens",timeId), timeUpdateData);
+  await gravar(updateDoc(doc(db,"ordens",timeId), timeUpdateData));
 
   // Show labor value suggestion when concluding
   if(markDone && o.team){
@@ -1917,7 +2001,11 @@ async function showLaborSuggestion(timeStr, value, breakdown, o){
   let dispHtml = "";
   let dispValue = 0;
   let dispInfo = null;
-  if(o.address){
+  const dispPendente = !!(o.address && !navigator.onLine);
+  if(dispPendente){
+    dispHtml = `<div style="background:#FFF4EE;border:1px solid #F0C8A8;border-radius:9px;padding:12px;font-size:12px;color:#D45A1A;font-weight:600;">🚗 Sem internet: o deslocamento será calculado e somado automaticamente quando a conexão voltar.</div>`;
+  }
+  if(o.address && !dispPendente){
     try{
       dispInfo = await calcRouteDistance(o.address);
       if(dispInfo){
@@ -1982,12 +2070,13 @@ async function showLaborSuggestion(timeStr, value, breakdown, o){
     laborTimeStr: timeStr,
     laborTotal: totalValue
   };
+  if(dispPendente) saveData.dispPendente = true;
   if(dispInfo){
     saveData.dispKm = dispInfo.distKm;
     saveData.dispRound = dispInfo.distRound;
     saveData.dispValue = dispValue;
   }
-  await updateDoc(doc(db,"ordens",o.id), saveData);
+  await gravar(updateDoc(doc(db,"ordens",o.id), saveData));
 }
 window.closeM=function(id){g(id).style.display="none";};
 window.fchg=function(){
@@ -2219,7 +2308,7 @@ window.openTime=function(id){
       const dur = e.start&&e.end ? calcDur(e.start,e.end) : "em aberto";
       const isTod = e.date===today2;
       logHtml+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #DDE1EC;font-size:11px;">
-        <span style="color:${isTod?"#1A9E4A":"#8A95A8"};font-weight:${isTod?"700":"400"}">${e.date||"?"}</span>
+        <span style="color:${isTod?"#1A9E4A":"#8A95A8"};font-weight:${isTod?"700":"400"}">${dataBR(e.date)||"?"}</span>
         <span style="font-family:JetBrains Mono,monospace;color:#1A2340">${e.start||"?"} – ${e.end||"?"}</span>
         <span style="color:#1E6FBF;font-weight:600">${dur||"—"}</span>
       </div>`;
@@ -2248,7 +2337,7 @@ window.openTime=function(id){
   else { sv("tas",""); sv("tae",""); }
 
   const ref=g("tm-ref");
-  if(o.scheduledStart){ref.style.display="block";ref.textContent=`📅 Previsto: ${o.scheduledStart} – ${o.scheduledEnd||"?"}${o.scheduledDate?" em "+o.scheduledDate:""}`;}
+  if(o.scheduledStart){ref.style.display="block";ref.textContent=`📅 Previsto: ${o.scheduledStart} – ${o.scheduledEnd||"?"}${o.scheduledDate?" em "+dataBR(o.scheduledDate):""}`;}
   else ref.style.display="none";
 
   // Reset mark-done checkbox
@@ -2427,7 +2516,7 @@ window.buscarOSOriginal = function(){
     return '<div data-osid="' + o.id + '" class="os-search-result" '
       + 'style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);margin-bottom:5px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;">'
       + '<div><div style="font-size:12px;font-weight:700;color:var(--text);">' + (o.osNumber||o.id) + ' — ' + (o.client||'') + '</div>'
-      + '<div style="font-size:10px;color:var(--text2);margin-top:2px;">' + (o.service||'') + ' · ' + (t?t.tech:'Sem técnico') + ' · ' + (o.scheduledDate||'Sem data') + '</div></div>'
+      + '<div style="font-size:10px;color:var(--text2);margin-top:2px;">' + (o.service||'') + ' · ' + (t?t.tech:'Sem técnico') + ' · ' + (dataBR(o.scheduledDate)||'Sem data') + '</div></div>'
       + '<span style="font-size:10px;padding:2px 8px;border-radius:5px;background:' + sc.bg + ';color:' + sc.c + ';font-weight:700;">' + o.status + '</span>'
       + '</div>';
   }).join('');
@@ -2451,7 +2540,7 @@ window.selecionarOSOriginal = function(id, num, cli, team, date){
   document.getElementById('f-os-original-info').innerHTML =
     '<span style="color:var(--navy);font-family:JetBrains Mono,monospace;">'+(num||id)+'</span>'
     + ' — ' + (cli||'')
-    + '<span style="font-size:10px;color:var(--text2);margin-left:8px;">'+(t?t.tech:'')+' · '+(date||'')+'</span>';
+    + '<span style="font-size:10px;color:var(--text2);margin-left:8px;">'+(t?t.tech:'')+' · '+(dataBR(date)||'')+'</span>';
   document.getElementById('f-os-original-selected').style.display = 'block';
   document.getElementById('f-os-original-results').innerHTML = '';
   document.getElementById('f-os-original-search').value = '';
@@ -2597,12 +2686,12 @@ window.saveCli = async function(){
   };
   try{
     if(editCliId){
-      await updateDoc(doc(db,"clientes",editCliId),{...data,updatedAt:serverTimestamp()});
+      await gravar(updateDoc(doc(db,"clientes",editCliId),{...data,updatedAt:serverTimestamp()}));
       toast("Cliente atualizado ✓");
     } else {
       data.createdAt = serverTimestamp();
       data.createdBy = userProfile?userProfile.name:"";
-      const ref = await addDoc(colCli,data);
+      const ref = doc(colCli); await gravar(setDoc(ref,data));
       toast("Cliente cadastrado ✓");
       if(cliPickerCallback) cliPickerCallback({...data,id:ref.id});
     }
@@ -2632,7 +2721,7 @@ window.openCliDetail = function(id){
         ${c.phone?`<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><span style="font-size:12px;font-weight:600">${c.phone}</span><a href="${waUrl(c.phone,"Ola "+c.name+", aqui e a Protons Solucoes Tecnologicas!")}" target="_blank" style="font-size:10px;color:#1A9E4A;text-decoration:none;font-weight:600">💬 WA</a></div>`:""}
         ${isGestor&&c.phone2?`<div style="font-size:11px;color:#8A95A8">${c.phone2name||"Secundário"}: ${c.phone2}</div>`:""}
         ${isGestor&&c.email?`<div style="font-size:11px;color:#8A95A8;margin-top:2px">✉️ ${c.email}</div>`:""}
-        ${isGestor&&c.birth?`<div style="font-size:11px;color:#8A95A8;margin-top:2px">🎂 ${c.birth}</div>`:""}
+        ${isGestor&&c.birth?`<div style="font-size:11px;color:#8A95A8;margin-top:2px">🎂 ${dataBR(c.birth)}</div>`:""}
       </div>
       <div style="background:#F8F9FC;border:1px solid #DDE1EC;border-radius:9px;padding:12px;">
         <div style="font-size:10px;color:#8A95A8;font-weight:700;text-transform:uppercase;margin-bottom:8px;">📍 Endereço</div>
@@ -2674,7 +2763,7 @@ window.openCliDetail = function(id){
         </div>
         <div style="background:#fff;border-radius:8px;padding:10px;text-align:center;">
           <div style="font-size:10px;color:#8A95A8;margin-bottom:4px;text-transform:uppercase;font-weight:600;">Contrato expira</div>
-          <div style="font-size:13px;font-weight:700;color:${alertColor};">${c.contractEnd||"Indeterminado"}${daysLeft!==null?`<div style="font-size:10px">${daysLeft<0?"VENCIDO":daysLeft+"d restantes"}</div>`:""}</div>
+          <div style="font-size:13px;font-weight:700;color:${alertColor};">${dataBR(c.contractEnd)||"Indeterminado"}${daysLeft!==null?`<div style="font-size:10px">${daysLeft<0?"VENCIDO":daysLeft+"d restantes"}</div>`:""}</div>
         </div>
       </div>
       ${c.contractServices?`<div style="font-size:11px;color:#555;margin-bottom:8px;">🔧 Serviços: ${c.contractServices}</div>`:""}
@@ -2742,7 +2831,7 @@ window.openCliDetail = function(id){
 
 window.delCli = async function(id){
   if(!confirm("Excluir este cliente? O histórico de OS será mantido.")) return;
-  await deleteDoc(doc(db,"clientes",id));
+  await gravar(deleteDoc(doc(db,"clientes",id)));
   toast("Cliente excluído");
   closeM("cli-detail");
 };
@@ -2754,7 +2843,7 @@ window.markPaid = async function(id){
   const dateStr = today2.toLocaleDateString("pt-BR");
   const payments = c.payments||{};
   payments[key] = dateStr;
-  await updateDoc(doc(db,"clientes",id),{payments});
+  await gravar(updateDoc(doc(db,"clientes",id),{payments}));
   toast("Pagamento registrado ✓");
   openCliDetail(id);
 };
@@ -2775,7 +2864,7 @@ function checkContractAlerts(){
     const alertKey = "contractAlert_"+today2.toISOString().split("T")[0];
     if(!sessionStorage.getItem(alertKey)){
       sessionStorage.setItem(alertKey,"1");
-      const names = expiring.map(c=>encodeURIComponent("- "+c.name+" - vence "+c.contractEnd)).join("%0A");
+      const names = expiring.map(c=>encodeURIComponent("- "+c.name+" - vence "+dataBR(c.contractEnd))).join("%0A");
       const msg = encodeURIComponent("PROTONS OS - Contratos Vencendo")+"%0A%0A"+names+"%0A%0A"+encodeURIComponent("Acesse o sistema para renovar.");
       // Auto-open whatsapp notification
       setTimeout(()=>{
@@ -2915,7 +3004,7 @@ function renderOSCard(o, t, sc, pc, up){
         <span class="tag" style="background:#EEF3FF;color:#1A2C7A">${o.type||""}</span>
         <span class="tag" style="background:${sc.bg};color:${sc.c}">${o.status}</span>
         ${o.isGarantia && o.osOriginalId ? `<span onclick="openOsDetail('${o.osOriginalId}')" style="font-size:10px;font-weight:700;background:#FFFAEE;color:#E8A000;border:1px solid #F0DCA0;padding:2px 8px;border-radius:5px;cursor:pointer;white-space:nowrap;" title="Ver OS Original">⚠️ Garantia · ${(orders.find(x=>x.id===o.osOriginalId)||{}).osNumber||'OS Original'}</span>` : ""}
-        ${o.scheduledDate?`<span style="font-size:10px;color:#1A2C7A;background:#EEF3FF;padding:2px 7px;border-radius:5px;font-weight:600">📅 ${o.scheduledDate}${o.scheduledStart?" "+o.scheduledStart:""}</span>`:""}
+        ${o.scheduledDate?`<span style="font-size:10px;color:#1A2C7A;background:#EEF3FF;padding:2px 7px;border-radius:5px;font-weight:600">📅 ${dataBR(o.scheduledDate)}${o.scheduledStart?" "+o.scheduledStart:""}</span>`:""}
       </div>
       <div style="font-size:11px;color:var(--text2);margin-bottom:4px;">${o.address?`📍 ${o.address}`:""} ${o.contact?`📞 ${o.contact}`:""}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -3311,7 +3400,7 @@ function rOrdens(){
           <span style="font-size:13px;font-weight:700">${o.client||""}</span>
           <span class="tag" style="background:${o.type==="Manutenção"?"#FFF4EE":"#EEF5FF"};color:${o.type==="Manutenção"?"#D45A1A":"#1E6FBF"}">${o.type||""}</span>
           <span class="tag" style="background:${sc.bg};color:${sc.c}">${o.status||""}</span>
-          ${o.scheduledDate?`<span class="tag" style="background:#EEF3FF;color:#1A2C7A">📅 ${o.scheduledDate}${o.scheduledStart?" "+o.scheduledStart:""}</span>`:""}
+          ${o.scheduledDate?`<span class="tag" style="background:#EEF3FF;color:#1A2C7A">📅 ${dataBR(o.scheduledDate)}${o.scheduledStart?" "+o.scheduledStart:""}</span>`:""}
           <span style="font-family:JetBrains Mono,monospace;font-size:11px;font-weight:700;color:${a.includes("d")?"#E03030":"#8A95A8"};margin-left:auto">${a}</span>
         </div>
         <div style="font-size:11px;color:#8A95A8;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📍 ${o.address||""} · 📞 ${o.contact||""}</div>
@@ -3959,6 +4048,7 @@ onAuthStateChanged(auth, user => {
     if (unsubOrders) unsubOrders();
     unsubOrders = onSnapshot(col, snap => {
       orders = snap.docs.map(d=>({id:d.id,...d.data()}));
+      setTimeout(recalcularDeslocamentosPendentes, 3000);
       if(typeof checkOSNotifications==="function") checkOSNotifications();
       autoEscalarCriticas();
       render();
@@ -4233,7 +4323,7 @@ window.rRelatorios = function rRelatorios(){
   var tf=window._relTech||"todos";
   var r=getDR(p);
   var s=r.s,e=r.e;
-  var pl={diario:"Hoje - "+s.toLocaleDateString("pt-BR"),semanal:"Semana: "+s.toLocaleDateString("pt-BR")+" a "+e.toLocaleDateString("pt-BR"),mensal:s.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}),personalizado:(window._relCS||"")+" a "+(window._relCE||"")};
+  var pl={diario:"Hoje - "+s.toLocaleDateString("pt-BR"),semanal:"Semana: "+s.toLocaleDateString("pt-BR")+" a "+e.toLocaleDateString("pt-BR"),mensal:s.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}),personalizado:(dataBR(window._relCS)||"")+" a "+(dataBR(window._relCE)||"")};
   var stats=[];
   Object.keys(TEAMS).forEach(function(tid){
     var t=TEAMS[tid];
