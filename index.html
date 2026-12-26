@@ -345,6 +345,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
       <button id="btn-notif" onclick="openNotifPanel()" title="Notificações" style="display:none;position:relative;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:16px;color:var(--text2);">
         🔔<span id="notif-badge" style="display:none;position:absolute;top:-5px;right:-5px;background:#E03030;color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;font-weight:800;align-items:center;justify-content:center;">0</span>
       </button>
+      <button id="btn-trello" onclick="abrirImportTrello()" title="Importar do Trello" style="display:none;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:12px;font-weight:700;color:var(--text2);">📥 Trello</button>
       <button id="btn-new-os" class="btnp" onclick="openNew('')">+ Nova OS</button>
       <button id="btn-theme" onclick="toggleTheme()" title="Tema" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:16px;color:var(--text2);">🌙</button>
       <button onclick="doLogout()" title="Sair" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:16px;color:var(--text2);">⏏️</button>
@@ -586,6 +587,9 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
   <div id="drawer-actions" style="padding:8px 16px;border-top:1px solid var(--border);">
     <button id="drawer-nova-os" onclick="openNew('');closeDrawer()" style="display:none;align-items:center;gap:12px;width:100%;padding:12px 16px;border:none;border-radius:9px;background:linear-gradient(135deg,#1A2C7A,#1E6FBF);cursor:pointer;font-size:13px;font-weight:700;color:#fff;margin-bottom:8px;">
       <span style="font-size:18px;">➕</span> Nova OS
+    </button>
+    <button id="drawer-trello" onclick="abrirImportTrello();closeDrawer()" style="display:none;align-items:center;gap:12px;width:100%;padding:12px 16px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);cursor:pointer;font-size:14px;font-weight:600;margin-bottom:8px;font-family:inherit;">
+      <span style="font-size:18px;">📥</span> Importar do Trello
     </button>
     <button id="drawer-sol-gestor" onclick="openSolPanel();closeDrawer()" style="display:none;align-items:center;gap:12px;width:100%;padding:12px 16px;border:1px solid #F0DCA0;border-radius:9px;background:#FFFAEE;cursor:pointer;font-size:13px;font-weight:600;color:#E8A000;margin-bottom:8px;">
       <span style="font-size:18px;">📋</span> Solicitações
@@ -887,7 +891,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, doc, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, onSnapshot, addDoc, setDoc, updateDoc, writeBatch, deleteDoc, doc, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 
 const fb = initializeApp({
@@ -3612,6 +3616,8 @@ window.updateDrawer = function updateDrawer(){
   const solF = document.getElementById("drawer-sol-field");
   const notif = document.getElementById("drawer-notif");
   if(novaOs) novaOs.style.display = isGestorOrAdmin() ? "flex" : "none";
+  const trelloBtn = document.getElementById("drawer-trello");
+  if(trelloBtn) trelloBtn.style.display = isGestorOrAdmin() ? "flex" : "none";
   if(solG) solG.style.display = isGestorOrAdmin() ? "flex" : "none";
   if(solF) solF.style.display = field ? "flex" : "none";
   if(notif) notif.style.display = isGestorOrAdmin() ? "flex" : "none";
@@ -3633,6 +3639,7 @@ window.addEventListener("resize", function(){
   const isMobile = window.innerWidth <= 768;
   const field = isField();
   g("btn-new-os").style.display     = (!isMobile && isGestorOrAdmin()) ? "block" : "none";
+  if(g("btn-trello")) g("btn-trello").style.display = (!isMobile && isGestorOrAdmin()) ? "block" : "none";
   g("btn-sol-gestor").style.display = (!isMobile && isGestorOrAdmin()) ? "flex"  : "none";
   g("btn-sol-field").style.display  = (!isMobile && field) ? "block" : "none";
   g("btn-notif").style.display      = (!isMobile && isGestorOrAdmin()) ? "flex"  : "none";
@@ -4071,6 +4078,281 @@ window.preencherSolComIA = async function(){
   }
 };
 
+// ── IMPORTAR DO TRELLO ───────────────────────────────────────
+// Lê o arquivo JSON exportado do quadro e cria OS (e clientes que faltam).
+// Tudo é convertido no aparelho; nada passa pela IA.
+const TRELLO_CIDADES = {
+  "GRAO PARA":"Grão-Pará", "SAO LUDGERO":"São Ludgero", "ORLEANS":"Orleans", "TUBARAO":"Tubarão",
+  "GRAVATAL":"Gravatal", "RIO FORTUNA":"Rio Fortuna", "LAGUNA":"Laguna", "ARMAZEM":"Armazém",
+  "SANTA ROSA DE LIMA":"Santa Rosa de Lima", "SAO MARTINHO":"São Martinho"
+};
+const TRELLO_CIDADE_SEDE = "Braço do Norte";
+const TRELLO_DIAS = {"DOMINGO":0,"SEGUNDA":1,"SEGUNDA FEIRA":1,"TERCA":2,"TERCA FEIRA":2,"QUARTA":3,"QUARTA FEIRA":3,"QUINTA":4,"QUINTA FEIRA":4,"SEXTA":5,"SEXTA FEIRA":5,"SABADO":6};
+const TRELLO_ROTULOS_PRIORIDADE = {"URGENTE":"Alta","POUCO URGENTE":"Média","NAO URGENTE":"Baixa"};
+const TRELLO_ROTULOS_IGNORAR = ["HORA E DIA MARCADO","DATA E HORA MARCADA","MARCADO","SERVICOS DE CADA REGIAO","RAFAEL","ALUGUEL","SERVICO RAPIDO","NO TEMPO","COMBINAR","INSTALACAO","2024","AVISTOSO"];
+
+function _semAcento(s){ return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim(); }
+function _titulo(s){ return String(s||"").toLowerCase().replace(/(^|[\s\-\/(])([a-zà-ú])/g,(m,a,b)=>a+b.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|E)\b/g,w=>w.toLowerCase()); }
+// Data/hora do Trello (UTC) no horário de Brasília (UTC-3, sem horário de verão)
+function _trelloLocal(iso){
+  if(!iso) return null;
+  const d = new Date(new Date(iso).getTime() - 3*3600000);
+  if(isNaN(d)) return null;
+  const p2 = n=>String(n).padStart(2,"0");
+  return { data: d.getUTCFullYear()+"-"+p2(d.getUTCMonth()+1)+"-"+p2(d.getUTCDate()), hora: p2(d.getUTCHours())+":"+p2(d.getUTCMinutes()), dia: d.getUTCDay(), ms: d.getTime() };
+}
+function _formatarFone(m){
+  let d = String(m).replace(/\D/g,"");
+  if(d.length===13 && d.startsWith("55")) d = d.slice(2);
+  if(d.length===8 || d.length===9) d = "48"+d;           // sem DDD: região de Braço do Norte
+  if(d.length===10) return "("+d.slice(0,2)+") "+d.slice(2,6)+"-"+d.slice(6);
+  if(d.length===11) return "("+d.slice(0,2)+") "+d.slice(2,7)+"-"+d.slice(7);
+  return m.trim();
+}
+const _RE_FONE = /(?:\+?55[\s-]?)?(?:\(?\d{2}\)?[\s-]?)?\b9?\d{4}[\s.-]?\d{4}\b/g;
+const _RE_ENDERECO = /\b(RUA|R\.|AVENIDA|AV\.?|ESTRADA|RODOVIA|ROD\.|SC[\s-]?\d|BR[\s-]?\d|TRAVESSA|SERVIDAO|LOTEAMENTO|EDIFICIO|PREDIO|APTO|APARTAMENTO|ANDAR|N[º°o]?\s?\d+|KM\s?\d)(?![A-Z])/;
+
+function _servicoDoTexto(t){
+  const s = _semAcento(t);
+  if(/CAMERA|CFTV|DVR|NVR|GRAVA(CAO|NDO|R)|IMAGEM/.test(s)) return "CFTV / Câmeras";
+  if(/INTERFONE|PORTEIRO|RAMAL|CENTRAL TELEF|PABX|VIDEO ?PORTEIRO/.test(s)) return "Interfone";
+  if(/FECHADURA|FACIAL|BIOMETRI|CONTROLE DE ACESSO|CATRACA|TAG\b|CARTAO DE ACESSO|PORTA SECRETA/.test(s)) return "Controle de Acesso";
+  if(/CERCA/.test(s)) return "Cerca Elétrica";
+  if(/ALARME|SENSOR|SIRENE/.test(s)) return "Alarme";
+  if(/PORTAO|MOTOR|BARREIRA|CANCELA|BASCULANTE|DESLIZANTE/.test(s)) return "Portão Automático";
+  if(/MONITORAMENTO/.test(s)) return "Monitoramento";
+  return "Outros";
+}
+function _ehPJ(nome){
+  return /\b(LTDA|EIRELI|ME|EPP|S\/?A|CIA|CONDOMINIO|RESIDENCIAL|EDIFICIO|INDUSTRIA|COMERCIO|ASSOCIACAO|PREFEITURA|FUNDO|ESCRITORIO|POSTO|LOJA|IGREJA|MITRA|PAROQUIA|CDL|EMPRESA|CONTABIL|CONTABILIDADE|LABORATORIO|SUPERMERCADO|MERCADO|FARMACIA|CLINICA|HOSPITAL|ESCOLA|COLEGIO|SECRETARIA|CAMARA|SINDICATO|COOPERATIVA)\b/.test(_semAcento(nome));
+}
+
+// Converte o quadro em uma lista de OS candidatas (só serviços pendentes)
+function trelloConverter(board){
+  const listas = {}; (board.lists||[]).forEach(l=>{ listas[l.id] = l; });
+  const rotulos = {}; (board.labels||[]).forEach(l=>{ rotulos[l.id] = (l.name||"").trim(); });
+  const jaImportados = new Set(orders.filter(o=>o.trelloId).map(o=>o.trelloId));
+  const itens = [], ignorados = {concluidos:0, arquivados:0, modelos:0};
+  (board.cards||[]).forEach(c=>{
+    const lista = listas[c.idList];
+    if(c.closed){ ignorados.arquivados++; return; }
+    if(!lista || lista.closed || c.dueComplete){ ignorados.concluidos++; return; }
+    const nomesRot = (c.idLabels||[]).map(id=>rotulos[id]).filter(Boolean);
+    const rotN = nomesRot.map(_semAcento);
+    let nome = (c.name||"").trim();
+    // "CLIENTE - BARREIRA DO PORTÃO": o que vem depois do traço é o serviço, não o nome
+    let extraNome = "";
+    const partes = nome.split(/\s+[-–]\s+/);
+    if(partes.length > 1 && _servicoDoTexto(partes.slice(1).join(" ")) !== "Outros"){
+      nome = partes[0].trim(); extraNome = partes.slice(1).join(" - ").trim();
+    }
+    // Cartões que são só organização do quadro (ex.: "PERIODO DA TARDE", "1. REGIÃO DO CENTRO")
+    if(!nome || /^PERIODO D[AE] (TARDE|MANHA|NOITE)/.test(_semAcento(nome)) || rotN.includes("SERVICOS DE CADA REGIAO") || /^\d+\.\s*REGIAO/.test(_semAcento(nome))){ ignorados.modelos++; return; }
+
+    // Descrição: separa telefone, endereço e o pedido em si
+    const linhas = String(c.desc||"").replace(/\*\*/g,"").split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    let contato = "", endereco = "";
+    const pedido = extraNome ? [extraNome] : [];
+    linhas.forEach(l=>{
+      const fones = l.match(_RE_FONE) || [];
+      fones.forEach(f=>{ if(!contato && f.replace(/\D/g,"").length>=8) contato = _formatarFone(f); });
+      const semFone = l.replace(_RE_FONE,"").replace(/\b(CONTATO|TELEFONE|FONE|CEL|WHATS(APP)?|TEL)\b\.?:?/gi,"").replace(/[\s\-–,:]+$/,"").replace(/^[\s\-–,:]+/,"").trim();
+      if(_RE_ENDERECO.test(_semAcento(l)) && !endereco){ endereco = semFone; return; }
+      if(!semFone) return; // linha só com telefone
+      pedido.push(semFone);
+    });
+
+    // Bairro e cidade pelos rótulos
+    let cidade = "", bairro = "";
+    rotN.forEach((r,i)=>{
+      if(TRELLO_CIDADES[r]){ cidade = TRELLO_CIDADES[r]; return; }
+      if(TRELLO_ROTULOS_PRIORIDADE[r] || TRELLO_ROTULOS_IGNORAR.includes(r)) return;
+      if(!bairro) bairro = _titulo(nomesRot[i]);
+    });
+    if(!cidade) cidade = TRELLO_CIDADE_SEDE;
+    const enderecoCompleto = [endereco, bairro && !_semAcento(endereco).includes(_semAcento(bairro)) ? bairro : "", cidade].filter(Boolean).join(" - ");
+
+    // Prioridade pelos rótulos
+    let prioridade = "Média";
+    rotN.forEach(r=>{ if(TRELLO_ROTULOS_PRIORIDADE[r]==="Alta") prioridade = "Alta"; });
+    if(prioridade==="Média") rotN.forEach(r=>{ if(TRELLO_ROTULOS_PRIORIDADE[r]==="Baixa") prioridade = "Baixa"; });
+
+    // Data: nas listas de dia da semana, o dia dentro do período do cartão que bate com a lista
+    const ini = _trelloLocal(c.start), fim = _trelloLocal(c.due);
+    const diaLista = TRELLO_DIAS[_semAcento(lista.name)];
+    let data = fim ? fim.data : (ini ? ini.data : "");
+    if(diaLista!==undefined && (ini||fim)){
+      const a = ini || fim, b = fim || ini;
+      for(let t=a.ms; t<=b.ms+86400000; t+=86400000){
+        const d = new Date(t);
+        if(d.getUTCDay()===diaLista){ data = d.toISOString().slice(0,10); break; }
+      }
+    }
+    const horaMarcada = rotN.some(r=>/MARCAD/.test(r));
+    const hora = horaMarcada && fim ? fim.hora : "";
+
+    const textoServico = nome + " " + pedido.join(" ");
+    const servico = _servicoDoTexto(textoServico);
+    const tipo = /INSTALA/.test(_semAcento(textoServico)) ? "Nova Instalação" : "Manutenção";
+    const nLista = _semAcento(lista.name);
+    const status = /ANDAMENTO|TESTE|CONSERTO/.test(nLista) ? "Em Andamento" : "Aguardando";
+    const obs = [];
+    if(pedido.length) obs.push(pedido.join("\n"));
+    if(/ORCAMENTO/.test(nLista)) obs.push("Cliente pediu orçamento.");
+    obs.push("📥 Importado do Trello (lista \""+lista.name.trim()+"\")");
+
+    const cliExistente = buscarClientePorNomeOS(nome);
+    itens.push({
+      trelloId: c.id, lista: lista.name.trim(), cliente: nome,
+      clienteExistente: cliExistente ? cliExistente.id : null,
+      contato: cliExistente && cliExistente.phone ? cliExistente.phone : contato,
+      endereco: cliExistente && (cliExistente.fullAddress || cliExistente.street) ? (cliExistente.fullAddress || cliExistente.street) : enderecoCompleto,
+      rua: endereco, bairro, cidade, telefone: contato,
+      servico, tipo, prioridade, status, data, hora, notas: obs.join("\n\n"),
+      criadoNoTrello: new Date(parseInt(c.id.slice(0,8),16)*1000).toISOString(),
+      jaImportado: jaImportados.has(c.id),
+      marcado: !jaImportados.has(c.id)
+    });
+  });
+  itens.sort((x,y)=>(x.data||"9999").localeCompare(y.data||"9999"));
+  return { itens, ignorados, nomeQuadro: board.name||"" };
+}
+
+let _trelloItens = [];
+window.abrirImportTrello = function(){
+  if(!isGestorOrAdmin()){ toast("Somente gestor ou admin", false); return; }
+  let m = document.getElementById("trello-modal");
+  if(m) m.remove();
+  m = document.createElement("div");
+  m.id = "trello-modal"; m.className = "backdrop"; m.style.display = "flex"; m.style.zIndex = "260";
+  m.innerHTML = `<div class="modal" style="max-width:720px;width:100%;">
+    <div class="mhdr">
+      <div><div style="font-size:15px;font-weight:800;color:#1A2C7A;">📥 Importar do Trello</div>
+      <div style="font-size:10px;color:#8A95A8;margin-top:2px;">Serviços pendentes viram OS · clientes que faltam são cadastrados</div></div>
+      <button onclick="document.getElementById('trello-modal').remove()" style="background:none;border:none;cursor:pointer;font-size:22px;color:#8A95A8;">×</button>
+    </div>
+    <div class="mbdy" style="display:flex;flex-direction:column;gap:12px;max-height:70vh;overflow-y:auto;">
+      <div style="font-size:12px;color:#555;line-height:1.5;">No Trello: menu do quadro (⋯) → <b>Imprimir, exportar e compartilhar</b> → <b>Exportar como JSON</b>. Depois escolha o arquivo aqui.</div>
+      <input type="file" id="trello-file" accept=".json,application/json" onchange="lerArquivoTrello(this)" style="font-size:12px;"/>
+      <div id="trello-preview"></div>
+    </div>
+    <div class="mftr">
+      <button onclick="document.getElementById('trello-modal').remove()" style="padding:9px 16px;border-radius:8px;border:1px solid #DDE1EC;background:#fff;cursor:pointer;font-size:13px;">Cancelar</button>
+      <button id="trello-btn" class="bsave" onclick="confirmarImportTrello()" disabled style="opacity:.5">Importar</button>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+};
+
+window.lerArquivoTrello = function(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const prev = g("trello-preview");
+  prev.innerHTML = `<div style="font-size:12px;color:#8A95A8;">Lendo arquivo...</div>`;
+  const rd = new FileReader();
+  rd.onload = ()=>{
+    try{
+      const board = JSON.parse(rd.result);
+      if(!board || !Array.isArray(board.cards) || !Array.isArray(board.lists)) throw new Error("formato");
+      const r = trelloConverter(board);
+      _trelloItens = r.itens;
+      desenharPreviaTrello(r);
+    }catch(e){
+      console.error("Trello:", e);
+      _trelloItens = [];
+      prev.innerHTML = `<div style="font-size:12px;color:#E03030;font-weight:600;">Não consegui ler esse arquivo. Confira se é o JSON exportado do quadro do Trello.</div>`;
+      atualizarBotaoTrello();
+    }
+  };
+  rd.readAsText(f);
+};
+
+function atualizarBotaoTrello(){
+  const btn = g("trello-btn"); if(!btn) return;
+  const sel = _trelloItens.filter(i=>i.marcado && !i.jaImportado);
+  const novos = new Set(sel.filter(i=>!i.clienteExistente).map(i=>_semAcento(i.cliente))).size;
+  btn.disabled = !sel.length; btn.style.opacity = sel.length ? "1" : ".5";
+  btn.textContent = sel.length ? `Importar ${sel.length} OS` + (novos ? ` + ${novos} cliente(s)` : "") : "Importar";
+}
+window.marcarTrello = function(i, v){ if(_trelloItens[i]) _trelloItens[i].marcado = v; atualizarBotaoTrello(); };
+
+function desenharPreviaTrello(r){
+  const esc = s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\u0022/g,"&quot;");
+  const ig = r.ignorados;
+  let h = `<div style="font-size:12px;color:#1A2C7A;font-weight:700;margin-bottom:4px;">Quadro "${esc(r.nomeQuadro)}": ${r.itens.length} serviço(s) pendente(s)</div>
+    <div style="font-size:11px;color:#8A95A8;margin-bottom:10px;">Fora da importação: ${ig.arquivados} arquivado(s), ${ig.concluidos} concluído(s) ou em listas fechadas, ${ig.modelos} cartão(ões) de organização do quadro. As OS entram sem técnico: defina depois em cada uma.</div>`;
+  if(!r.itens.length) h += `<div style="font-size:12px;color:#8A95A8;">Nenhum serviço pendente encontrado.</div>`;
+  r.itens.forEach((it,i)=>{
+    const pc = gpc(it.prioridade), sc = gsc(it.status);
+    h += `<label style="display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #DDE1EC;border-radius:9px;margin-bottom:6px;cursor:${it.jaImportado?"default":"pointer"};opacity:${it.jaImportado?".5":"1"};background:#fff;">
+      <input type="checkbox" ${it.marcado?"checked":""} ${it.jaImportado?"disabled":""} onchange="marcarTrello(${i},this.checked)" style="width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:#1A2C7A;"/>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:13px;font-weight:700;color:#1A2C7A;">${esc(it.cliente)} ${it.jaImportado?'<span style="font-size:10px;color:#1A9E4A;font-weight:700;">✓ já importado</span>':(it.clienteExistente?'<span style="font-size:10px;color:#8A95A8;font-weight:600;">· cliente cadastrado</span>':'<span style="font-size:10px;color:#D45A1A;font-weight:700;">· novo cliente</span>')}</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0;">
+          <span class="tag" style="background:#EEF3FF;color:#1A2C7A">${esc(it.servico)}</span>
+          <span class="tag" style="background:${sc.bg};color:${sc.c}">${esc(it.status)}</span>
+          <span class="tag" style="background:${pc.bg||"#F0F2F7"};color:${pc.c||"#555"}">${esc(it.prioridade)}</span>
+          ${it.data?`<span class="tag" style="background:#EEF3FF;color:#1A2C7A">📅 ${dataBR(it.data)}${it.hora?" "+it.hora:""}</span>`:'<span class="tag" style="background:#FFF4EE;color:#D45A1A">sem data</span>'}
+          <span class="tag" style="background:#F0F2F7;color:#8A95A8">Trello: ${esc(it.lista)}</span>
+        </div>
+        ${it.endereco?`<div style="font-size:11px;color:#555;">📍 ${esc(it.endereco)}</div>`:""}
+        ${it.contato?`<div style="font-size:11px;color:#555;">📞 ${esc(it.contato)}</div>`:""}
+        <div style="font-size:11px;color:#8A95A8;margin-top:3px;white-space:pre-line;">${esc(it.notas.split("\n\n📥")[0]).slice(0,240)}</div>
+      </div>
+    </label>`;
+  });
+  g("trello-preview").innerHTML = h;
+  atualizarBotaoTrello();
+}
+
+window.confirmarImportTrello = async function(){
+  const sel = _trelloItens.filter(i=>i.marcado && !i.jaImportado);
+  if(!sel.length) return;
+  const btn = g("trello-btn"); btn.disabled = true; btn.textContent = "⏳ Importando...";
+  try{
+    const lote = writeBatch(db);
+    // Próximo número de OS
+    const nums = orders.map(o=>{ const n = parseInt((o.osNumber||"OS-000").replace("OS-","")); return isNaN(n)?0:n; });
+    let prox = (nums.length ? Math.max(...nums) : 0) + 1;
+    // Clientes que faltam (um só por nome, mesmo que apareça em vários cartões)
+    const criados = {};
+    let nCli = 0;
+    sel.forEach(it=>{
+      if(it.clienteExistente) return;
+      const k = _semAcento(it.cliente);
+      if(criados[k]) return;
+      const ref = doc(colCli);
+      criados[k] = ref.id;
+      lote.set(ref, {
+        name: it.cliente, fantasia: null, ptype: _ehPJ(it.cliente) ? "pj" : "pf", ctype: "normal",
+        birth: null, email: null, phone: it.telefone || null, phone2: null, phone2name: null,
+        street: it.rua || null, hood: it.bairro || null, city: it.cidade || null, state: "SC", zip: null,
+        obs: "Cadastrado pela importação do Trello", origem: "trello", createdAt: serverTimestamp()
+      });
+      nCli++;
+    });
+    sel.forEach(it=>{
+      lote.set(doc(col), {
+        type: it.tipo, client: it.cliente, address: it.endereco || null, contact: it.contato || null,
+        service: it.servico, priority: it.prioridade, status: it.status,
+        team: null, helper: null,
+        scheduledDate: it.data || null, scheduledStart: it.hora || null, scheduledEnd: null,
+        actualStart: null, actualEnd: null, notes: it.notas || null,
+        isGarantia: false, osOriginalId: null,
+        createdBy: userProfile ? userProfile.name : "", createdAt: serverTimestamp(),
+        osNumber: "OS-" + String(prox++).padStart(3,"0"),
+        trelloId: it.trelloId, trelloLista: it.lista, trelloCriadoEm: it.criadoNoTrello
+      });
+    });
+    await gravar(lote.commit());
+    document.getElementById("trello-modal")?.remove();
+    toast(`📥 ${sel.length} OS importada(s)` + (nCli ? ` e ${nCli} cliente(s) cadastrado(s)` : ""));
+  }catch(e){
+    console.error("Importação Trello:", e);
+    toast("Erro ao importar: " + (e.code || e.message), false);
+    atualizarBotaoTrello();
+  }
+};
+
 onAuthStateChanged(auth, user => {
   if (user) {
     currentUser = user;
@@ -4108,6 +4390,7 @@ onAuthStateChanged(auth, user => {
     const isMobile = window.innerWidth <= 768;
     // On mobile, everything goes into drawer - hide header buttons
     g("btn-new-os").style.display     = (!isMobile && isGestorOrAdmin()) ? "block" : "none";
+  if(g("btn-trello")) g("btn-trello").style.display = (!isMobile && isGestorOrAdmin()) ? "block" : "none";
     g("btn-sol-gestor").style.display = (!isMobile && isGestorOrAdmin()) ? "flex"  : "none";
     g("btn-sol-field").style.display  = (!isMobile && field) ? "block" : "none";
     g("btn-notif").style.display      = (!isMobile && isGestorOrAdmin()) ? "flex"  : "none";
