@@ -940,10 +940,36 @@ const ST={"Aguardando":{c:"#8A95A8",bg:"#F3F4F7"},"Em Andamento":{c:"#1E6FBF",bg
 // Firebase só termina quando o servidor confirma. Sem internet ela ficaria
 // esperando para sempre e travaria a tela. Por isso: espera um pouco e segue;
 // o Firebase envia depois. Se o servidor recusar mais tarde, avisa.
+// Estado da conexão. O "navigator.onLine" do celular às vezes fica errado
+// (principalmente com o app instalado na tela inicial), então confirmamos
+// com um teste real de rede antes de mostrar o aviso.
+let _online = true; // o teste real logo abaixo confirma
+let _checando = null;
+function checarConexao(){
+  if(_checando) return _checando;
+  _checando = (async()=>{
+    let ok = false;
+    try{
+      const ctrl = new AbortController();
+      const t = setTimeout(()=>ctrl.abort(), 6000);
+      await fetch("https://www.gstatic.com/generate_204?t="+Date.now(), {mode:"no-cors", cache:"no-store", signal:ctrl.signal});
+      clearTimeout(t);
+      ok = true;
+    }catch(e){ ok = false; }
+    const antes = _online;
+    _online = ok;
+    atualizarAvisoOffline();
+    if(ok && !antes){ _recalcDesloc.clear(); recalcularDeslocamentosPendentes(); }
+    _checando = null;
+    return ok;
+  })();
+  return _checando;
+}
+
 function gravar(promessa){
   let terminou = false;
   const q = promessa.then(v=>{ terminou=true; return v; }, e=>{ terminou=true; throw e; });
-  const espera = navigator.onLine ? 4000 : 500;
+  const espera = _online ? 4000 : 500;
   return Promise.race([
     q,
     new Promise(res=>setTimeout(()=>{
@@ -963,22 +989,20 @@ function atualizarAvisoOffline(){
     el.textContent = "📡 Sem internet — o que você salvar fica no aparelho e é enviado quando a conexão voltar";
     document.body.appendChild(el);
   }
-  el.style.display = navigator.onLine ? "none" : "block";
+  el.style.display = _online ? "none" : "block";
 }
-window.addEventListener("offline", atualizarAvisoOffline);
-window.addEventListener("online", ()=>{
-  atualizarAvisoOffline();
-  _recalcDesloc.clear();
-  recalcularDeslocamentosPendentes();
-});
-if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", atualizarAvisoOffline);
-else atualizarAvisoOffline();
+window.addEventListener("offline", ()=>{ checarConexao(); });
+window.addEventListener("online", ()=>{ checarConexao(); });
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") checarConexao(); });
+setInterval(()=>{ if(document.visibilityState!=="hidden") checarConexao(); }, 30000);
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", ()=>{ atualizarAvisoOffline(); checarConexao(); });
+else { atualizarAvisoOffline(); checarConexao(); }
 
 // Deslocamento que não pôde ser calculado sem internet (dispPendente)
 const _recalcDesloc = new Set();
 let _recalcRodando = false;
 async function recalcularDeslocamentosPendentes(){
-  if(_recalcRodando || !navigator.onLine || typeof orders==="undefined") return;
+  if(_recalcRodando || !_online || typeof orders==="undefined") return;
   const alvos = orders.filter(o=>o.dispPendente && o.address && !_recalcDesloc.has(o.id));
   if(!alvos.length) return;
   _recalcRodando = true;
@@ -986,9 +1010,9 @@ async function recalcularDeslocamentosPendentes(){
   let ok = 0;
   try{
     for(const o of alvos){
-      if(!navigator.onLine) break;
+      if(!_online) break;
       const info = await calcRouteDistance(o.address);
-      if(!navigator.onLine) break; // caiu no meio: tenta de novo quando voltar
+      if(!info && !(await checarConexao())) break; // caiu no meio: tenta de novo quando voltar
       const upd = {dispPendente: deleteField()};
       if(info){
         upd.dispKm = info.distKm;
@@ -2001,7 +2025,7 @@ async function showLaborSuggestion(timeStr, value, breakdown, o){
   let dispHtml = "";
   let dispValue = 0;
   let dispInfo = null;
-  const dispPendente = !!(o.address && !navigator.onLine);
+  let dispPendente = !!(o.address && !_online);
   if(dispPendente){
     dispHtml = `<div style="background:#FFF4EE;border:1px solid #F0C8A8;border-radius:9px;padding:12px;font-size:12px;color:#D45A1A;font-weight:600;">🚗 Sem internet: o deslocamento será calculado e somado automaticamente quando a conexão voltar.</div>`;
   }
@@ -2022,6 +2046,11 @@ async function showLaborSuggestion(timeStr, value, breakdown, o){
         </div>`;
       }
     }catch(e){ console.error("Disp error:",e); }
+    // Falhou? Confere se foi falta de internet; se foi, fica pendente para depois
+    if(!dispInfo && !(await checarConexao())){
+      dispPendente = true;
+      dispHtml = `<div style="background:#FFF4EE;border:1px solid #F0C8A8;border-radius:9px;padding:12px;font-size:12px;color:#D45A1A;font-weight:600;">🚗 Sem internet: o deslocamento será calculado e somado automaticamente quando a conexão voltar.</div>`;
+    }
   }
 
   const totalValue = value + dispValue;
