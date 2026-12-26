@@ -364,6 +364,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     <div id="ai-os-block" style="background:#EEF3FF;border:1px solid #C2D0F0;border-radius:10px;padding:12px;margin-bottom:14px;">
       <div style="font-size:11px;font-weight:700;color:#1A2C7A;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;">✨ Preencher com IA</div>
       <textarea id="ai-os-text" rows="2" placeholder="Ex: Posto Leão ligou, a câmera da garagem parou de gravar, é urgente. Mandar o Cleverson amanhã às 9h." style="width:100%;box-sizing:border-box;"></textarea>
+      <div style="font-size:10.5px;color:#B5541A;margin:6px 0 0;line-height:1.35;">🔒 O texto é enviado ao Google (Gemini). Não digite CPF, CNPJ, telefone, e-mail ou senhas — se aparecerem, o app apaga antes de enviar.</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
         <span id="ai-os-status" style="font-size:11px;color:#8A95A8;flex:1;min-width:180px;">Descreva o pedido do cliente e a IA preenche o formulário para você revisar.</span>
         <button type="button" id="ai-os-btn" class="btnp" onclick="preencherOSComIA()">✨ Preencher</button>
@@ -509,7 +510,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     <div id="tm-add-session" style="display:none;padding:8px 12px;border-radius:8px;border:1px dashed #A0CAEF;background:#F5F9FF;color:#1E6FBF;font-size:11px;font-weight:600;text-align:center;cursor:pointer;" onclick="sv('tas','');sv('tae','');this.style.display='none'"></div>
 
     <!-- Mark as done checkbox -->
-    <div id="tm-mark-done-block" style="background:#EDFBF3;border:1px solid #B8E8CC;border-radius:9px;padding:12px;display:flex;align-items:center;gap:10px;cursor:not-allowed;opacity:0.4;pointer-events:none;" onclick="document.getElementById('t-mark-done').click()">
+    <div id="tm-mark-done-block" style="background:#EDFBF3;border:1px solid #B8E8CC;border-radius:9px;padding:12px;display:flex;align-items:center;gap:10px;cursor:not-allowed;opacity:0.4;pointer-events:none;" onclick="if(event.target.id!=='t-mark-done')document.getElementById('t-mark-done').click()">
       <input type="checkbox" id="t-mark-done" style="width:18px;height:18px;cursor:pointer;accent-color:#1A9E4A;"/>
       <div>
         <div style="font-size:12px;font-weight:700;color:#1A9E4A;">✅ Marcar como Concluída</div>
@@ -841,6 +842,7 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     <div id="ai-sol-block" style="background:#EEF3FF;border:1px solid #C2D0F0;border-radius:10px;padding:12px;">
       <div style="font-size:11px;font-weight:700;color:#1A2C7A;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;">✨ Preencher com IA</div>
       <textarea id="ai-sol-text" rows="2" placeholder="Ex: Na casa do seu João, o portão da garagem não está abrindo. Ele pediu para irem sexta de manhã." style="width:100%;box-sizing:border-box;"></textarea>
+      <div style="font-size:10.5px;color:#B5541A;margin:6px 0 0;line-height:1.35;">🔒 O texto é enviado ao Google (Gemini). Não digite CPF, CNPJ, telefone, e-mail ou senhas — se aparecerem, o app apaga antes de enviar.</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
         <span id="ai-sol-status" style="font-size:11px;color:#8A95A8;flex:1;min-width:180px;">Escreva ou dite o pedido do cliente e a IA preenche para você revisar.</span>
         <button type="button" id="ai-sol-btn" class="btnp" onclick="preencherSolComIA()">✨ Preencher</button>
@@ -1005,7 +1007,9 @@ const _recalcDesloc = new Set();
 let _recalcRodando = false;
 async function recalcularDeslocamentosPendentes(){
   if(_recalcRodando || !_online || typeof orders==="undefined") return;
-  const alvos = orders.filter(o=>o.dispPendente && o.address && !_recalcDesloc.has(o.id));
+  // Técnico/ajudante só recalcula as próprias OS (as regras do Firestore bloqueiam as outras)
+  const podeEditar = o => !isField() || (userProfile.team && o.team===userProfile.team) || o.helper===userProfile.name;
+  const alvos = orders.filter(o=>o.dispPendente && o.address && !_recalcDesloc.has(o.id) && podeEditar(o));
   if(!alvos.length) return;
   _recalcRodando = true;
   alvos.forEach(o=>_recalcDesloc.add(o.id));
@@ -3885,27 +3889,64 @@ function acharClientePorNome(nome){
 }
 
 // Lê o pedido em texto livre e devolve os campos extraídos pela IA
+// LGPD: tira do texto dados pessoais que a IA não precisa, antes de enviar ao Google.
+// O primeiro telefone encontrado fica só no aparelho, para preencher o contato.
+function cpfValido(c){
+  if(!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
+  for(var k=9;k<11;k++){
+    var soma=0; for(var i=0;i<k;i++) soma += +c[i]*(k+1-i);
+    if(((soma*10)%11)%10 !== +c[k]) return false;
+  }
+  return true;
+}
+function ocultarDadosPessoais(txt){
+  var achados = { telefone: null, qtd: 0 };
+  var t = String(txt || "");
+  function troca(re, rotulo, guardarTel){
+    t = t.replace(re, function(m){
+      if(guardarTel && !achados.telefone) achados.telefone = m.trim();
+      achados.qtd++;
+      return rotulo;
+    });
+  }
+  troca(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[e-mail]");
+  troca(/\b\d{2}\.?\d{3}\.?\d{3}\/\d{4}-?\d{2}\b/g, "[CNPJ]");
+  troca(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, "[CPF]");
+  troca(/(?:\+?55[\s-]?)?(?:\(\d{2}\)|\b\d{2})?[\s-]?\b9?\d{4}[\s-]?\d{4}\b/g, " [telefone]", true);
+  // Números grudados: telefone (DDD + número) ou documento (CPF/CNPJ sem pontos)
+  t = t.replace(/\b\d{10,14}\b/g, function(m){
+    achados.qtd++;
+    var n = m.length === 13 && m.slice(0,2) === "55" ? m.slice(2) : m;
+    var pareceTel = (n.length === 11 && n[2] === "9") || (n.length === 10 && /[2-5]/.test(n[2]));
+    if(pareceTel && !(n.length === 11 && cpfValido(n))){
+      if(!achados.telefone) achados.telefone = m;
+      return "[telefone]";
+    }
+    return "[documento]";
+  });
+  return { texto: t.replace(/ {2,}/g, " ").trim(), telefone: achados.telefone, qtd: achados.qtd };
+}
+
 async function lerPedidoComIA(txt){
   const model = await getAIModel();
   const dias = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
   const hoje = new Date();
   const tecnicos = Object.keys(TEAMS).map(function(id){ return id + " = " + TEAMS[id].tech; }).join(", ");
-  const nomes = clientes.reduce(function(a, x){ if(x.fantasia) a.push(x.fantasia); if(x.name) a.push(x.name); return a; }, []).slice(0, 800).join(" | ");
   const prompt =
     "Você é o assistente de agendamento da Prótons Soluções Tecnológicas (segurança eletrônica: câmeras, alarmes, cercas, interfones, portões, controle de acesso).\n" +
     "Leia o pedido abaixo e extraia os dados para abrir uma Ordem de Serviço.\n" +
     "Hoje é " + dias[hoje.getDay()] + ", " + tstr() + ".\n\n" +
     "Regras:\n" +
-    "- cliente: use o nome EXATAMENTE como aparece na lista de clientes cadastrados, se algum corresponder ao pedido. Se nenhum corresponder, escreva o nome como está no pedido.\n" +
+    "- cliente: o nome do cliente (pessoa, empresa ou estabelecimento) exatamente como escrito no pedido; \"\" se não houver.\n" +
     "- servico: o que melhor descreve o pedido; se não der para saber, use \"Outros\".\n" +
     "- tipo: \"Nova Instalação\" quando for instalar algo novo; para defeito, conserto ou revisão use \"Manutenção\" ou \"Corretiva\".\n" +
     "- prioridade: \"Crítica\" se o sistema está parado ou a segurança do cliente está comprometida ou o pedido diz urgente; \"Alta\" se é importante mas não parado; \"Média\" quando não houver indicação; \"Baixa\" se o cliente diz que não tem pressa.\n" +
     "- tecnico: o id do técnico citado no pedido; \"nenhum\" se nenhum for citado.\n" +
     "- data: AAAA-MM-DD se o pedido citar um dia (resolva \"hoje\", \"amanhã\", \"segunda\" etc. a partir de hoje); senão \"\".\n" +
     "- hora: HH:MM se o pedido citar horário; senão \"\".\n" +
-    "- descricao: resumo claro e curto do que o cliente precisa, em português, para o técnico ler. Não invente informações.\n\n" +
+    "- descricao: resumo claro e curto do que o cliente precisa, em português, para o técnico ler. Não invente informações. Não inclua marcações como [telefone], [CPF] ou [e-mail].\n\n" +
     "Técnicos: " + tecnicos + "\n" +
-    "Clientes cadastrados: " + (nomes || "(nenhum)") + "\n\n" +
+    "\n" +
     "Pedido:\n\"\"\"" + txt + "\"\"\"";
   const res = await Promise.race([
     model.generateContent(prompt),
@@ -3940,7 +3981,8 @@ window.preencherOSComIA = async function(){
   if(!txt){ toast("Descreva o pedido primeiro", false); return; }
   _iaInicio(btn, st);
   try{
-    const r = await lerPedidoComIA(txt);
+    const limpo = ocultarDadosPessoais(txt);
+    const r = await lerPedidoComIA(limpo.texto);
 
     // Cliente
     var aviso = "";
@@ -3956,8 +3998,10 @@ window.preencherOSComIA = async function(){
       }
     } else if(r.cliente){
       sv("fc", r.cliente); window._osCli = null;
+      if(limpo.telefone && !gv("fct")) sv("fct", limpo.telefone);
       aviso = " Cliente \"" + r.cliente + "\" não está cadastrado: confira endereço e contato.";
     }
+    if(limpo.qtd) aviso += " 🔒 Dados pessoais foram apagados antes de enviar à IA.";
     // Serviço e tipo (antes de fchg, que ajusta o campo de ajudante)
     if(r.servico) sv("fs", r.servico);
     if(r.tipo) sv("ft", r.tipo);
@@ -3991,7 +4035,8 @@ window.preencherSolComIA = async function(){
   if(!txt){ toast("Descreva o pedido primeiro", false); return; }
   _iaInicio(btn, st);
   try{
-    const r = await lerPedidoComIA(txt);
+    const limpo = ocultarDadosPessoais(txt);
+    const r = await lerPedidoComIA(limpo.texto);
 
     var aviso = "";
     var cli = acharClientePorNome(r.cliente);
@@ -4001,10 +4046,12 @@ window.preencherSolComIA = async function(){
       sv("s-address", cli.fullAddress || cli.street || "");
     } else if(r.cliente){
       sv("s-client", r.cliente);
-      aviso = " Cliente não cadastrado: preencha contato e endereço.";
+      if(limpo.telefone && !gv("s-contact")) sv("s-contact", limpo.telefone);
+      aviso = " Cliente não cadastrado: confira contato e endereço.";
     }
+    if(limpo.qtd) aviso += " 🔒 Dados pessoais foram apagados antes de enviar à IA.";
 
-    var desc = r.descricao || txt;
+    var desc = r.descricao || limpo.texto;
     var pref = [];
     if(/^\d{4}-\d{2}-\d{2}$/.test(r.data || "")) pref.push(r.data.split("-").reverse().join("/"));
     if(/^\d{2}:\d{2}$/.test(r.hora || "")) pref.push("às " + r.hora);
