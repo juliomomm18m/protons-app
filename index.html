@@ -985,8 +985,10 @@ function atualizarAvisoOffline(){
   if(!el){
     el = document.createElement("div");
     el.id = "aviso-offline";
-    el.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#D45A1A;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:7px 10px;font-family:inherit;display:none";
-    el.textContent = "📡 Sem internet — o que você salvar fica no aparelho e é enviado quando a conexão voltar";
+    // Selo pequeno no topo, que deixa os toques passarem: não cobre botões como "Salvar"
+    el.style.cssText = "position:fixed;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:99999;background:#D45A1A;color:#fff;font-size:11px;font-weight:700;padding:4px 12px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none;opacity:.95;font-family:inherit;display:none";
+    el.textContent = "📡 Sem internet — salvando no aparelho";
+    el.title = "O que você salvar fica no aparelho e é enviado quando a conexão voltar";
     document.body.appendChild(el);
   }
   el.style.display = _online ? "none" : "block";
