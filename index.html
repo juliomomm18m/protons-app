@@ -588,6 +588,12 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
     <button id="drawer-nova-os" onclick="openNew('');closeDrawer()" style="display:none;align-items:center;gap:12px;width:100%;padding:12px 16px;border:none;border-radius:9px;background:linear-gradient(135deg,#1A2C7A,#1E6FBF);cursor:pointer;font-size:13px;font-weight:700;color:#fff;margin-bottom:8px;">
       <span style="font-size:18px;">➕</span> Nova OS
     </button>
+    <button id="drawer-regiao" onclick="closeDrawer();abrirAgendaRegiao()" style="display:none;align-items:center;gap:12px;width:100%;padding:12px 16px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);cursor:pointer;font-size:14px;font-weight:600;margin-bottom:8px;font-family:inherit;">
+      <span style="font-size:18px;">🗺️</span> Agenda por região
+    </button>
+    <button id="drawer-backup" onclick="abrirBackup();closeDrawer()" style="display:none;align-items:center;gap:12px;width:100%;padding:12px 16px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);cursor:pointer;font-size:14px;font-weight:600;margin-bottom:8px;font-family:inherit;">
+      <span style="font-size:18px;">💾</span> Backup dos dados
+    </button>
     <button id="drawer-trello" onclick="abrirImportTrello();closeDrawer()" style="display:none;align-items:center;gap:12px;width:100%;padding:12px 16px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);cursor:pointer;font-size:14px;font-weight:600;margin-bottom:8px;font-family:inherit;">
       <span style="font-size:18px;">📥</span> Importar do Trello
     </button>
@@ -732,6 +738,15 @@ main{padding:18px 24px;width:100%;box-sizing:border-box;}
           <div class="fg"><label>Serviços Inclusos</label><input type="text" id="cli-contract-services" placeholder="Ex: CFTV, Alarme, Controle de Acesso"/></div>
           <div class="fg"><label>Observações do Contrato</label><input type="text" id="cli-contract-obs" placeholder="Condições especiais..."/></div>
         </div>
+      </div>
+
+      <!-- Manutenção recorrente -->
+      <div id="cli-rec-block" style="grid-column:1/-1;background:#F7F2FF;border:1px solid #D8C8F0;border-radius:10px;padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#6A3FB5;letter-spacing:.8px;">🔁 Manutenção recorrente</div>
+          <button type="button" onclick="addRecorrencia()" style="padding:5px 10px;border-radius:7px;border:1px solid #D8C8F0;background:#fff;color:#6A3FB5;cursor:pointer;font-size:11px;font-weight:700;">+ Adicionar</button>
+        </div>
+        <div id="cli-rec-list" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
 
       <!-- reopen grid -->
@@ -2660,6 +2675,7 @@ window.openNewCli = function(prefill, callback){
     sv("cli-street",prefill.street||"");
   }
   cliCtypeChange();
+  window._cliRec = []; desenharRecorrencias();
   showModal("cli-modal");
 };
 
@@ -2681,6 +2697,7 @@ window.editCli = function(id){
   document.getElementById("cli-contract-start").value = c.contractStart||"";
   document.getElementById("cli-contract-end").value = c.contractEnd||"";
   cliCtypeChange();
+  window._cliRec = JSON.parse(JSON.stringify(c.recorrencias||[])); desenharRecorrencias();
   closeM("cli-detail");
   showModal("cli-modal");
 };
@@ -2722,7 +2739,16 @@ window.saveCli = async function(){
     lng:  document.getElementById("cli-lng")  ? (parseFloat(document.getElementById("cli-lng").value)||null)  : null,
     lat2: document.getElementById("cli-lat2") ? (parseFloat(document.getElementById("cli-lat2").value)||null) : null,
     lng2: document.getElementById("cli-lng2") ? (parseFloat(document.getElementById("cli-lng2").value)||null) : null,
+    recorrencias: _recorrenciasValidas(),
   };
+  // Aviso de cliente parecido (só ao cadastrar um novo)
+  if(!editCliId){
+    const par = clientesParecidos(data.name, data.fantasia, data.phone, null).slice(0,3);
+    if(par.length){
+      const lista = par.map(p=>"• "+nomeExibicao(p.c)+(p.c.fantasia&&p.c.name!==p.c.fantasia?" ("+p.c.name+")":"")+" — "+p.motivo).join("\n");
+      if(!confirm("⚠️ Já existe cliente parecido:\n\n"+lista+"\n\nCadastrar um novo mesmo assim?")) return;
+    }
+  }
   try{
     if(editCliId){
       await gravar(updateDoc(doc(db,"clientes",editCliId),{...data,updatedAt:serverTimestamp()}));
@@ -3493,6 +3519,7 @@ function rCal(){
     const ct = window._calTech||"todos";
     const cs = window._calStatus||"todos";
     filterBar = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">
+      <button onclick="abrirAgendaRegiao()" style="padding:6px 12px;border-radius:8px;border:1px solid #C8D4F0;background:#EEF3FF;color:#1A2C7A;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit;">🗺️ Agenda por região</button>
       <div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.6px;">Filtrar:</div>
       <select onchange="window._calTech=this.value;render()" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-family:'Syne',sans-serif;outline:none;cursor:pointer;">
         <option value="todos" ${ct==="todos"?"selected":""}>👷 Todos técnicos</option>
@@ -3618,6 +3645,7 @@ window.updateDrawer = function updateDrawer(){
   if(novaOs) novaOs.style.display = isGestorOrAdmin() ? "flex" : "none";
   const trelloBtn = document.getElementById("drawer-trello");
   if(trelloBtn) trelloBtn.style.display = isGestorOrAdmin() ? "flex" : "none";
+  ["drawer-regiao","drawer-backup"].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display = isGestorOrAdmin() ? "flex" : "none"; });
   if(solG) solG.style.display = isGestorOrAdmin() ? "flex" : "none";
   if(solF) solF.style.display = field ? "flex" : "none";
   if(notif) notif.style.display = isGestorOrAdmin() ? "flex" : "none";
@@ -3787,11 +3815,12 @@ function diasUteisEntre(d0, d1){
   while(cur < b){
     cur.setDate(cur.getDate() + 1);
     var w = cur.getDay();
-    if(w !== 0 && w !== 6) n++;
+    if(w !== 0 && w !== 6 && !ehFeriado(cur)) n++;
   }
   return n;
 }
 function osAbertura(o){
+  if(o.abertaEm) return new Date(o.abertaEm+"T08:00:00");
   if(o.createdAt && o.createdAt.toDate) return o.createdAt.toDate();
   if(o.createdAt && o.createdAt.seconds) return new Date(o.createdAt.seconds * 1000);
   return null;
@@ -4201,7 +4230,12 @@ function trelloConverter(board){
     if(/ORCAMENTO/.test(nLista)) obs.push("Cliente pediu orçamento.");
     obs.push("📥 Importado do Trello (lista \""+lista.name.trim()+"\")");
 
-    const cliExistente = buscarClientePorNomeOS(nome);
+    let cliExistente = buscarClientePorNomeOS(nome), parecido = "";
+    if(!cliExistente){
+      const par = clientesParecidos(nome, "", contato, null);
+      if(par[0] && par[0].forte) cliExistente = par[0].c;
+      else if(par[0]) parecido = nomeExibicao(par[0].c);
+    }
     itens.push({
       trelloId: c.id, lista: lista.name.trim(), cliente: nome,
       clienteExistente: cliExistente ? cliExistente.id : null,
@@ -4210,6 +4244,7 @@ function trelloConverter(board){
       rua: endereco, bairro, cidade, telefone: contato,
       servico, tipo, prioridade, status, data, hora, notas: obs.join("\n\n"),
       criadoNoTrello: new Date(parseInt(c.id.slice(0,8),16)*1000).toISOString(),
+      parecido,
       jaImportado: jaImportados.has(c.id),
       marcado: !jaImportados.has(c.id)
     });
@@ -4286,7 +4321,7 @@ function desenharPreviaTrello(r){
     h += `<label style="display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #DDE1EC;border-radius:9px;margin-bottom:6px;cursor:${it.jaImportado?"default":"pointer"};opacity:${it.jaImportado?".5":"1"};background:#fff;">
       <input type="checkbox" ${it.marcado?"checked":""} ${it.jaImportado?"disabled":""} onchange="marcarTrello(${i},this.checked)" style="width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:#1A2C7A;"/>
       <div style="flex:1;min-width:0;">
-        <div style="font-size:13px;font-weight:700;color:#1A2C7A;">${esc(it.cliente)} ${it.jaImportado?'<span style="font-size:10px;color:#1A9E4A;font-weight:700;">✓ já importado</span>':(it.clienteExistente?'<span style="font-size:10px;color:#8A95A8;font-weight:600;">· cliente cadastrado</span>':'<span style="font-size:10px;color:#D45A1A;font-weight:700;">· novo cliente</span>')}</div>
+        <div style="font-size:13px;font-weight:700;color:#1A2C7A;">${esc(it.cliente)} ${it.jaImportado?'<span style="font-size:10px;color:#1A9E4A;font-weight:700;">✓ já importado</span>':(it.clienteExistente?'<span style="font-size:10px;color:#8A95A8;font-weight:600;">· cliente cadastrado</span>':'<span style="font-size:10px;color:#D45A1A;font-weight:700;">· novo cliente</span>'+(it.parecido?' <span style="font-size:10px;color:#E03030;font-weight:700;">⚠ parecido com '+esc(it.parecido)+'</span>':''))}</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0;">
           <span class="tag" style="background:#EEF3FF;color:#1A2C7A">${esc(it.servico)}</span>
           <span class="tag" style="background:${sc.bg};color:${sc.c}">${esc(it.status)}</span>
@@ -4353,6 +4388,449 @@ window.confirmarImportTrello = async function(){
   }
 };
 
+// ══ FERIADOS (prazo de dias úteis) ═══════════════════════════
+// Feriados nacionais + Carnaval, Sexta-feira Santa e Corpus Christi.
+// Feriados municipais: acrescente em FERIADOS_EXTRAS no formato "MM-DD".
+const FERIADOS_EXTRAS = ["10-22"]; // 22/10: aniversário de Braço do Norte
+function _pascoa(y){
+  const a=y%19, b=Math.floor(y/100), c=y%100, d=Math.floor(b/4), e=b%4, f=Math.floor((b+8)/25),
+        g=Math.floor((b-f+1)/3), h=(19*a+b-d-g+15)%30, i=Math.floor(c/4), k=c%4,
+        l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451),
+        mes=Math.floor((h+l-7*m+114)/31), dia=((h+l-7*m+114)%31)+1;
+  return new Date(y, mes-1, dia);
+}
+const _feriadosCache = {};
+function feriadosDoAno(y){
+  if(_feriadosCache[y]) return _feriadosCache[y];
+  const p2 = n=>String(n).padStart(2,"0");
+  const chave = d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
+  const s = new Set();
+  ["01-01","04-21","05-01","09-07","10-12","11-02","11-15","11-20","12-25"].concat(FERIADOS_EXTRAS).forEach(md=>s.add(y+"-"+md));
+  const pas = _pascoa(y);
+  [-48,-47,-2,60].forEach(dd=>{ const d=new Date(pas); d.setDate(d.getDate()+dd); s.add(chave(d)); }); // Carnaval (seg/ter), Sexta Santa, Corpus Christi
+  _feriadosCache[y] = s;
+  return s;
+}
+function ehFeriado(d){
+  const p2 = n=>String(n).padStart(2,"0");
+  return feriadosDoAno(d.getFullYear()).has(d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()));
+}
+
+// ══ CLIENTES PARECIDOS (evitar cadastro duplicado) ═══════════
+const _SUFIXOS_EMPRESA = /\b(LTDA|EIRELI|ME|EPP|MEI|S ?A|CIA|E CIA|COMERCIO|INDUSTRIA|SERVICOS|E)\b/g;
+function chaveNomeCliente(n){
+  return _semAcento(n).replace(/[^A-Z0-9 ]/g," ").replace(/&/g," ")
+    .replace(_SUFIXOS_EMPRESA," ").replace(/\b(DA|DE|DO|DAS|DOS)\b/g," ").replace(/\s+/g," ").trim();
+}
+function _digitosFone(f){ const d=String(f||"").replace(/\D/g,""); return d.length>=8 ? d.slice(-8) : ""; }
+// Devolve clientes parecidos com o nome/telefone informado: [{c, forte, motivo}]
+function clientesParecidos(nome, fantasia, fone, ignorarId){
+  const chaves = [chaveNomeCliente(nome), chaveNomeCliente(fantasia)].filter(k=>k.length>=3);
+  const tel = _digitosFone(fone);
+  const res = [];
+  clientes.forEach(c=>{
+    if(c.id===ignorarId) return;
+    const kc = [chaveNomeCliente(c.name), chaveNomeCliente(c.fantasia)].filter(k=>k.length>=3);
+    let forte = false, motivo = "";
+    if(chaves.some(a=>kc.includes(a))){ forte = true; motivo = "mesmo nome"; }
+    else if(tel && (tel===_digitosFone(c.phone) || tel===_digitosFone(c.phone2))){ forte = true; motivo = "mesmo telefone"; }
+    else {
+      for(const a of chaves){ for(const b of kc){
+        const [menor, maior] = a.length<=b.length ? [a,b] : [b,a];
+        if(menor.length>=5 && (" "+maior+" ").includes(" "+menor+" ")){ motivo = "nome parecido"; break; }
+        const ta = new Set(a.split(" ").filter(t=>t.length>=3)), tb = new Set(b.split(" ").filter(t=>t.length>=3));
+        if(ta.size>=2 && tb.size>=2){
+          let com = 0; ta.forEach(t=>{ if(tb.has(t)) com++; });
+          if(com/Math.min(ta.size,tb.size) >= 0.67 && com>=2){ motivo = "nome parecido"; break; }
+        }
+      } if(motivo) break; }
+    }
+    if(motivo) res.push({c, forte, motivo});
+  });
+  return res.sort((x,y)=>(y.forte?1:0)-(x.forte?1:0));
+}
+
+// ══ BACKUP DOS DADOS ═════════════════════════════════════════
+const XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+function _carregarScript(url){
+  return new Promise((res, rej)=>{
+    const s = document.createElement("script");
+    s.src = url; s.onload = ()=>res(); s.onerror = ()=>rej(new Error("não carregou "+url));
+    document.head.appendChild(s);
+  });
+}
+function _tsParaData(v){
+  if(!v) return null;
+  if(v.toDate) return v.toDate();
+  if(typeof v.seconds === "number") return new Date(v.seconds*1000);
+  return null;
+}
+function _dataHoraBR(v){
+  const d = _tsParaData(v); if(!d) return "";
+  return d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+}
+// Cópia "pura" para JSON (Timestamp do Firebase vira texto ISO)
+function _paraJSON(v){
+  if(v===null || v===undefined) return v;
+  if(Array.isArray(v)) return v.map(_paraJSON);
+  if(typeof v === "object"){
+    const d = _tsParaData(v);
+    if(d) return {_data: d.toISOString()};
+    if(v._methodName) return null; // serverTimestamp ainda não confirmado
+    const o = {}; Object.keys(v).forEach(k=>{ o[k] = _paraJSON(v[k]); }); return o;
+  }
+  return v;
+}
+function _baixarArquivo(nome, blob){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 4000);
+}
+function _hojeArquivo(){ return tstr(); }
+function _registrarBackup(){ try{ localStorage.setItem("protons_ultimo_backup", new Date().toISOString()); }catch(e){} }
+function ultimoBackup(){ try{ const v = localStorage.getItem("protons_ultimo_backup"); return v ? new Date(v) : null; }catch(e){ return null; } }
+function avisoBackupHtml(){
+  const u = ultimoBackup();
+  const dias = u ? Math.floor((Date.now()-u.getTime())/86400000) : null;
+  const atrasado = dias===null || dias>30;
+  const txt = u ? "Último backup neste aparelho: "+u.toLocaleDateString("pt-BR")+(dias>0?" ("+dias+" dia"+(dias>1?"s":"")+" atrás)":" (hoje)") : "Nenhum backup feito neste aparelho ainda";
+  return "<div style='font-size:11px;margin-top:4px;color:"+(atrasado?"#E03030":"#1A9E4A")+";font-weight:600'>💾 "+txt+(atrasado?" — recomendado fazer um por mês":"")+"</div>";
+}
+
+window.baixarBackupExcel = async function(){
+  if(!isGestorOrAdmin()){ toast("Somente gestor ou admin", false); return; }
+  toast("⏳ Gerando planilha...");
+  try{
+    if(!window.XLSX) await _carregarScript(XLSX_URL);
+  }catch(e){
+    toast("Sem internet para gerar o Excel. Use o backup completo (.json), que funciona offline.", false);
+    return;
+  }
+  const X = window.XLSX;
+  const nomeTec = t=>t && TEAMS[t] ? TEAMS[t].name : "";
+  const ordensRows = orders.slice().sort((a,b)=>String(a.osNumber||"").localeCompare(String(b.osNumber||""),"pt-BR",{numeric:true})).map(o=>({
+    "Nº OS": o.osNumber||"", "Cliente": o.client||"", "Endereço": o.address||"", "Contato": o.contact||"",
+    "Serviço": o.service||"", "Tipo": o.type||"", "Prioridade": o.priority||"", "Status": o.status||"",
+    "Técnico": nomeTec(o.team), "Ajudante": o.helper||"",
+    "Data agendada": dataBR(o.scheduledDate)||"", "Hora": o.scheduledStart||"",
+    "Início real": o.actualStart||"", "Fim real": o.actualEnd||"",
+    "Tempo (min)": o.totalMins||"", "Mão de obra (R$)": o.laborSuggested||"", "Deslocamento (R$)": o.dispValue||"",
+    "Km": o.dispRound||o.dispKm||"", "Total (R$)": o.laborTotal||"",
+    "Garantia": o.isGarantia?"Sim":"", "Observações": o.notes||"",
+    "Sessões de trabalho": (o.execLog||[]).map(e=>dataBR(e.date)+" "+(e.start||"")+"-"+(e.end||"")).join(" | "),
+    "Criada em": _dataHoraBR(o.createdAt), "Criada por": o.createdBy||"",
+    "Origem": o.trelloId ? "Trello" : (o.recorrencia ? "Recorrente" : "")
+  }));
+  const clientesRows = clientes.slice().sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"pt-BR")).map(c=>({
+    "Nome / Razão social": c.name||"", "Nome fantasia": c.fantasia||"",
+    "Pessoa": c.ptype==="pj"?"Jurídica":"Física", "Tipo de cliente": (CLI_TYPES[c.ctype]||{}).l||c.ctype||"",
+    "Telefone": c.phone||"", "Telefone 2": c.phone2||"", "Contato 2": c.phone2name||"", "E-mail": c.email||"",
+    "Rua": c.street||"", "Bairro": c.hood||"", "Cidade": c.city||"", "UF": c.state||"", "CEP": c.zip||"",
+    "Endereço 2": [c.street2,c.hood2,c.city2].filter(Boolean).join(", "),
+    "Mensalidade (R$)": c.monthly||"", "Dia pgto": c.payDay||"",
+    "Início contrato": dataBR(c.contractStart)||"", "Fim contrato": dataBR(c.contractEnd)||"",
+    "Serviços do contrato": c.contractServices||"",
+    "Manutenção recorrente": (c.recorrencias||[]).map(r=>r.servico+" a cada "+r.meses+" mês(es), próxima "+dataBR(r.proxima)).join(" | "),
+    "Observações": c.obs||"", "Cadastrado em": _dataHoraBR(c.createdAt)
+  }));
+  const solRows = solicitacoes.map(s=>({
+    "Cliente": s.client||"", "Contato": s.contact||"", "Endereço": s.address||"", "Descrição": s.desc||s.description||"",
+    "Serviço": s.servico||"", "Prioridade": s.prioridade||"", "Status": s.status||"", "Enviada por": s.sentBy||"",
+    "Enviada em": _dataHoraBR(s.createdAt)
+  }));
+  const wb = X.utils.book_new();
+  [["OS", ordensRows], ["Clientes", clientesRows], ["Solicitações", solRows]].forEach(([nome, rows])=>{
+    const ws = X.utils.json_to_sheet(rows.length ? rows : [{"(vazio)":""}]);
+    if(rows.length){
+      ws["!cols"] = Object.keys(rows[0]).map(k=>({wch: Math.min(50, Math.max(k.length+2, ...rows.slice(0,200).map(r=>String(r[k]||"").length)))}));
+      ws["!autofilter"] = {ref: ws["!ref"]};
+    }
+    X.utils.book_append_sheet(wb, ws, nome);
+  });
+  const buf = X.write(wb, {bookType:"xlsx", type:"array"});
+  _baixarArquivo("Protons OS backup "+_hojeArquivo()+".xlsx", new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  _registrarBackup();
+  toast("💾 Planilha baixada: "+ordensRows.length+" OS, "+clientesRows.length+" clientes");
+  render();
+};
+
+window.baixarBackupCompleto = function(){
+  if(!isGestorOrAdmin()){ toast("Somente gestor ou admin", false); return; }
+  const dados = {
+    app: "Protons OS", tipo: "backup-completo", versao: 1, geradoEm: new Date().toISOString(),
+    geradoPor: userProfile ? userProfile.name : "",
+    ordens: orders.map(o=>_paraJSON(o)), clientes: clientes.map(c=>_paraJSON(c)), solicitacoes: solicitacoes.map(s=>_paraJSON(s))
+  };
+  _baixarArquivo("Protons OS backup completo "+_hojeArquivo()+".json", new Blob([JSON.stringify(dados)], {type:"application/json"}));
+  _registrarBackup();
+  toast("💾 Backup completo baixado: "+dados.ordens.length+" OS, "+dados.clientes.length+" clientes");
+  render();
+};
+
+window.abrirBackup = function(){
+  if(!isGestorOrAdmin()){ toast("Somente gestor ou admin", false); return; }
+  let m = document.getElementById("backup-modal"); if(m) m.remove();
+  m = document.createElement("div");
+  m.id = "backup-modal"; m.className = "backdrop"; m.style.display = "flex"; m.style.zIndex = "260";
+  m.innerHTML = `<div class="modal" style="max-width:460px;width:100%;">
+    <div class="mhdr">
+      <div><div style="font-size:15px;font-weight:800;color:#1A2C7A;">💾 Backup dos dados</div>
+      <div style="font-size:10px;color:#8A95A8;margin-top:2px;">${orders.length} OS · ${clientes.length} clientes · ${solicitacoes.length} solicitações</div></div>
+      <button onclick="document.getElementById('backup-modal').remove()" style="background:none;border:none;cursor:pointer;font-size:22px;color:#8A95A8;">×</button>
+    </div>
+    <div class="mbdy" style="display:flex;flex-direction:column;gap:10px;">
+      <button onclick="baixarBackupExcel()" style="padding:14px;border-radius:10px;border:1px solid #B8E8CC;background:#EDFBF3;color:#1A9E4A;cursor:pointer;font-size:14px;font-weight:700;text-align:left;font-family:inherit;">📊 Planilha Excel (.xlsx)<div style="font-size:11px;font-weight:500;color:#555;margin-top:3px;">Abas de OS, Clientes e Solicitações. Boa para consultar e imprimir.</div></button>
+      <button onclick="baixarBackupCompleto()" style="padding:14px;border-radius:10px;border:1px solid #C8D4F0;background:#EEF3FF;color:#1A2C7A;cursor:pointer;font-size:14px;font-weight:700;text-align:left;font-family:inherit;">🗄️ Backup completo (.json)<div style="font-size:11px;font-weight:500;color:#555;margin-top:3px;">Tudo, inclusive fotos e histórico. Serve para restaurar os dados se algo for apagado.</div></button>
+      ${avisoBackupHtml()}
+      <div style="font-size:11px;color:#8A95A8;line-height:1.45;">Guarde os arquivos fora do celular (Google Drive, e-mail ou pendrive). Eles têm dados de clientes: não compartilhe.</div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+};
+
+// ══ OS RECORRENTES (manutenção periódica de contratos) ═══════
+const REC_ANTECEDENCIA_DIAS = 7; // a OS aparece 7 dias antes da data
+let _ordensCarregadas = false, _clientesCarregados = false, _gerandoRec = false;
+function _somarMeses(iso, meses){
+  const [y,m,d] = iso.split("-").map(Number);
+  const alvo = new Date(y, m-1+meses, 1);
+  const ultimo = new Date(alvo.getFullYear(), alvo.getMonth()+1, 0).getDate();
+  alvo.setDate(Math.min(d, ultimo));
+  const p2 = n=>String(n).padStart(2,"0");
+  return alvo.getFullYear()+"-"+p2(alvo.getMonth()+1)+"-"+p2(alvo.getDate());
+}
+function _somarDias(iso, dias){
+  const d = new Date(iso+"T12:00:00"); d.setDate(d.getDate()+dias);
+  return d.toISOString().slice(0,10);
+}
+function _enderecoCliente(c){ return c.fullAddress || [c.street,c.hood,c.city,c.state].filter(Boolean).join(", "); }
+
+async function gerarOSRecorrentes(){
+  if(!isGestorOrAdmin() || !_ordensCarregadas || !_clientesCarregados || _gerandoRec) return;
+  const limite = _somarDias(tstr(), REC_ANTECEDENCIA_DIAS);
+  const tarefas = [];
+  clientes.forEach(c=>{
+    (c.recorrencias||[]).forEach(r=>{
+      if(!r || !r.id || !r.proxima || !r.meses || r.ativa===false) return;
+      if(r.proxima > limite) return;
+      // Se ficou muito tempo sem abrir o app, gera só a do ciclo atual
+      let data = r.proxima;
+      while(_somarMeses(data, r.meses) <= limite) data = _somarMeses(data, r.meses);
+      tarefas.push({c, r, data, proxima: _somarMeses(data, r.meses)});
+    });
+  });
+  if(!tarefas.length) return;
+  _gerandoRec = true;
+  try{
+    const nums = orders.map(o=>{ const n = parseInt((o.osNumber||"OS-000").replace("OS-","")); return isNaN(n)?0:n; });
+    let prox = (nums.length ? Math.max(...nums) : 0) + 1;
+    const lote = writeBatch(db);
+    const porCliente = {};
+    let criadas = 0;
+    tarefas.forEach(t=>{
+      const idOS = ("rec-"+t.c.id+"-"+t.r.id+"-"+t.data).replace(/[^A-Za-z0-9_-]/g,"");
+      if(!orders.some(o=>o.id===idOS)){
+        lote.set(doc(db,"ordens",idOS), {
+          type: "Manutenção", client: nomeExibicao(t.c), address: _enderecoCliente(t.c) || null, contact: t.c.phone || null,
+          service: t.r.servico || "Outros", priority: "Média", status: "Aguardando",
+          team: t.r.team || null, helper: null,
+          scheduledDate: t.data, scheduledStart: null, scheduledEnd: null, actualStart: null, actualEnd: null,
+          notes: ((t.r.descricao ? t.r.descricao+"\n\n" : "") + "🔁 Manutenção recorrente (a cada "+t.r.meses+" "+(t.r.meses>1?"meses":"mês")+")"),
+          isGarantia: false, osOriginalId: null,
+          createdBy: "Automático", createdAt: serverTimestamp(), abertaEm: t.data,
+          osNumber: "OS-"+String(prox++).padStart(3,"0"),
+          recorrencia: {clienteId: t.c.id, recId: t.r.id}
+        });
+        criadas++;
+      }
+      porCliente[t.c.id] = porCliente[t.c.id] || {c: t.c, novas: {}};
+      porCliente[t.c.id].novas[t.r.id] = t.proxima;
+    });
+    Object.values(porCliente).forEach(({c, novas})=>{
+      const recs = (c.recorrencias||[]).map(r=>novas[r.id] ? {...r, proxima: novas[r.id], ultimaGerada: tstr()} : r);
+      lote.update(doc(db,"clientes",c.id), {recorrencias: recs});
+    });
+    await gravar(lote.commit());
+    if(criadas) toast("🔁 "+criadas+" OS de manutenção recorrente criada(s)");
+  }catch(e){
+    console.error("Recorrência:", e);
+  }finally{
+    _gerandoRec = false;
+  }
+}
+
+// Formulário do cliente: lista de recorrências em edição
+window._cliRec = [];
+const REC_MESES = [[1,"Mensal"],[2,"Bimestral"],[3,"Trimestral"],[4,"Quadrimestral"],[6,"Semestral"],[12,"Anual"]];
+const REC_SERVICOS = ["CFTV / Câmeras","Alarme","Controle de Acesso","Cerca Elétrica","Interfone","Portão Automático","Monitoramento","Outros"];
+function desenharRecorrencias(){
+  const box = document.getElementById("cli-rec-list"); if(!box) return;
+  const esc = s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/\u0022/g,"&quot;");
+  if(!window._cliRec.length){
+    box.innerHTML = `<div style="font-size:11px;color:#8A95A8;">Nenhuma. Use para revisões periódicas (ex.: revisão trimestral do sistema de câmeras).</div>`;
+    return;
+  }
+  const est = "padding:7px 8px;border-radius:7px;border:1px solid #DDE1EC;font-size:12px;font-family:inherit;width:100%;box-sizing:border-box;background:#fff;";
+  box.innerHTML = window._cliRec.map((r,i)=>`
+    <div style="border:1px solid #D8C8F0;background:#fff;border-radius:9px;padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;">
+      <div class="fg"><label>Serviço</label><select style="${est}" onchange="_cliRec[${i}].servico=this.value">${REC_SERVICOS.map(s=>`<option ${s===r.servico?"selected":""}>${s}</option>`).join("")}</select></div>
+      <div class="fg"><label>Frequência</label><select style="${est}" onchange="_cliRec[${i}].meses=parseInt(this.value)">${REC_MESES.map(([v,l])=>`<option value="${v}" ${v===r.meses?"selected":""}>${l}</option>`).join("")}</select></div>
+      <div class="fg"><label>Próxima data</label><input type="date" style="${est}" value="${r.proxima||""}" onchange="_cliRec[${i}].proxima=this.value"/></div>
+      <div class="fg"><label>Técnico</label><select style="${est}" onchange="_cliRec[${i}].team=this.value||null"><option value="">Definir depois</option>${Object.keys(TEAMS).map(t=>`<option value="${t}" ${t===r.team?"selected":""}>${TEAMS[t].name}</option>`).join("")}</select></div>
+      <div class="fg" style="grid-column:1/-1"><label>O que fazer</label><input type="text" style="${est}" value="${esc(r.descricao)}" placeholder="Ex: revisão dos sistemas, limpeza das câmeras" oninput="_cliRec[${i}].descricao=this.value"/></div>
+      <div style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span style="font-size:10px;color:#8A95A8;">${r.ultimaGerada?"Última OS gerada em "+dataBR(r.ultimaGerada):"A OS aparece "+REC_ANTECEDENCIA_DIAS+" dias antes da data"}</span>
+        <button type="button" onclick="_cliRec.splice(${i},1);desenharRecorrencias()" style="padding:5px 10px;border-radius:7px;border:1px solid #F0C8C8;background:#FFF0F0;color:#E03030;cursor:pointer;font-size:11px;font-weight:700;">Remover</button>
+      </div>
+    </div>`).join("");
+}
+window.desenharRecorrencias = desenharRecorrencias;
+window.addRecorrencia = function(){
+  window._cliRec.push({id: "r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), servico: "CFTV / Câmeras", meses: 3, proxima: _somarMeses(tstr(), 0), team: null, descricao: ""});
+  desenharRecorrencias();
+};
+function _recorrenciasValidas(){
+  return window._cliRec.filter(r=>r.proxima && r.meses).map(r=>({id:r.id, servico:r.servico||"Outros", meses:parseInt(r.meses)||3, proxima:r.proxima, team:r.team||null, descricao:(r.descricao||"").trim(), ...(r.ultimaGerada?{ultimaGerada:r.ultimaGerada}:{})}));
+}
+
+// ══ AGENDA POR REGIÃO ════════════════════════════════════════
+const CIDADE_SEDE = "Braço do Norte";
+function _distKm(a, b){
+  const R = 6371, rad = x=>x*Math.PI/180;
+  const dLat = rad(b.lat-a.lat), dLon = rad(b.lon-a.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function regiaoDaOS(o){
+  const c = buscarClientePorNomeOS(o.client);
+  let bairro = c && c.hood ? c.hood : "", cidade = c && c.city ? c.city : "";
+  if(!bairro && !cidade && o.address){
+    const partes = String(o.address).split(/\s+-\s+|,\s*/).map(x=>x.trim()).filter(Boolean)
+      .filter(x=>!/^(SC|BRASIL|\d{5}-?\d{3})$/i.test(x));
+    const nCid = partes.findIndex(x=>TRELLO_CIDADES[_semAcento(x)] || _semAcento(x)===_semAcento(CIDADE_SEDE));
+    if(nCid>=0){ cidade = partes[nCid]; if(nCid>0 && !/\d/.test(partes[nCid-1]) && !_RE_ENDERECO.test(_semAcento(partes[nCid-1]))) bairro = partes[nCid-1]; }
+  }
+  const cid = cidade && _semAcento(cidade)!==_semAcento(CIDADE_SEDE) ? _titulo(cidade) : "";
+  const nome = bairro ? _titulo(bairro) + (cid ? " · "+cid : "") : (cid || "Sem bairro informado");
+  const coord = c && c.lat && c.lng ? {lat: +c.lat, lon: +c.lng} : null;
+  return { chave: _semAcento(nome), nome, coord, cliente: c };
+}
+// Ordem de visita: começa pela sede e vai sempre para a OS mais próxima (as sem mapa ficam no fim)
+function ordenarVisitas(itens){
+  const comC = itens.filter(i=>i.reg.coord), semC = itens.filter(i=>!i.reg.coord);
+  const ordem = []; let atual = SEDE_COORDS;
+  while(comC.length){
+    let mi = 0, md = Infinity;
+    comC.forEach((it,i)=>{ const d = _distKm(atual, it.reg.coord); if(d<md){ md=d; mi=i; } });
+    const it = comC.splice(mi,1)[0]; ordem.push(it); atual = it.reg.coord;
+  }
+  return ordem.concat(semC);
+}
+function _osParaAgendar(incluirAgendadas){
+  const hoje = tstr();
+  return orders.filter(o=>o.status==="Aguardando" && (incluirAgendadas || !o.scheduledDate || o.scheduledDate < hoje));
+}
+window.abrirAgendaRegiao = function(){
+  if(!isGestorOrAdmin()){ toast("Somente gestor ou admin", false); return; }
+  let m = document.getElementById("regiao-modal"); if(m) m.remove();
+  m = document.createElement("div");
+  m.id = "regiao-modal"; m.className = "backdrop"; m.style.display = "flex"; m.style.zIndex = "260";
+  m.innerHTML = `<div class="modal" style="max-width:760px;width:100%;">
+    <div class="mhdr">
+      <div><div style="font-size:15px;font-weight:800;color:#1A2C7A;">🗺️ Agenda por região</div>
+      <div style="font-size:10px;color:#8A95A8;margin-top:2px;">OS aguardando, agrupadas por bairro · ordem de visita a partir da sede</div></div>
+      <button onclick="document.getElementById('regiao-modal').remove()" style="background:none;border:none;cursor:pointer;font-size:22px;color:#8A95A8;">×</button>
+    </div>
+    <div class="mbdy" style="max-height:72vh;overflow-y:auto;">
+      <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:#555;margin-bottom:12px;cursor:pointer;"><input type="checkbox" id="reg-incl" onchange="desenharAgendaRegiao()" style="width:16px;height:16px;"/> Incluir OS que já têm data futura</label>
+      <div id="reg-lista"></div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  desenharAgendaRegiao();
+};
+let _regGrupos = [];
+window.desenharAgendaRegiao = function(){
+  const box = document.getElementById("reg-lista"); if(!box) return;
+  const incl = document.getElementById("reg-incl") && document.getElementById("reg-incl").checked;
+  const esc = s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/\u0022/g,"&quot;");
+  const grupos = {};
+  _osParaAgendar(incl).forEach(o=>{
+    const reg = regiaoDaOS(o);
+    (grupos[reg.chave] = grupos[reg.chave] || {nome: reg.nome, itens: []}).itens.push({o, reg, marcado: true});
+  });
+  _regGrupos = Object.values(grupos).map(g=>{
+    g.itens = ordenarVisitas(g.itens);
+    g.espera = Math.max(...g.itens.map(i=>diasEsperando(i.o)||0));
+    g.criticas = g.itens.filter(i=>i.o.priority==="Crítica").length;
+    return g;
+  }).sort((a,b)=> (a.nome==="Sem bairro informado") - (b.nome==="Sem bairro informado") || b.criticas-a.criticas || b.itens.length-a.itens.length || b.espera-a.espera);
+  if(!_regGrupos.length){ box.innerHTML = `<div style="text-align:center;padding:30px;color:#8A95A8;font-size:13px;">Nenhuma OS aguardando agendamento. 🎉</div>`; return; }
+  const est = "padding:7px 9px;border-radius:7px;border:1px solid #DDE1EC;font-size:12px;font-family:inherit;background:#fff;";
+  box.innerHTML = _regGrupos.map((g,gi)=>`
+    <div style="border:1px solid #DDE1EC;border-radius:11px;padding:12px;margin-bottom:12px;background:var(--surface,#fff);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="font-size:14px;font-weight:800;color:#1A2C7A;">📍 ${esc(g.nome)} <span style="font-size:11px;color:#8A95A8;font-weight:600;">· ${g.itens.length} OS${g.criticas?` · <span style="color:#E03030">${g.criticas} crítica(s)</span>`:""}${g.espera?` · espera até ${g.espera} dia(s) útil(eis)`:""}</span></div>
+        <button onclick="abrirRotaRegiao(${gi})" style="padding:5px 10px;border-radius:7px;border:1px solid #C8D4F0;background:#EEF3FF;color:#1A2C7A;cursor:pointer;font-size:11px;font-weight:700;">🧭 Ver rota no mapa</button>
+      </div>
+      ${g.itens.map((it,ii)=>`
+        <label style="display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-top:1px solid #F0F2F7;cursor:pointer;">
+          <input type="checkbox" checked onchange="_regGrupos[${gi}].itens[${ii}].marcado=this.checked" style="width:16px;height:16px;margin-top:2px;flex-shrink:0;"/>
+          <span style="font-size:11px;font-weight:800;color:#8A95A8;min-width:16px;">${ii+1}.</span>
+          <div style="flex:1;min-width:0;font-size:12px;">
+            <b style="color:#1A2C7A">${esc(it.o.client)}</b> <span style="color:#8A95A8">${esc(it.o.osNumber||"")}</span>
+            <span style="color:${gpc(it.o.priority).c};font-weight:700;"> ${gpc(it.o.priority).i||""} ${esc(it.o.priority||"")}</span>
+            <div style="color:#555;">${esc(it.o.service||"")}${it.o.address?" · "+esc(it.o.address):""}</div>
+            <div style="color:#8A95A8;font-size:11px;">${it.o.scheduledDate?"Data atual: "+dataBR(it.o.scheduledDate)+(it.o.scheduledDate<tstr()?" ⚠ atrasada":""):"Sem data"}${it.o.team?" · "+esc(TEAMS[it.o.team]?TEAMS[it.o.team].name:""):" · sem técnico"}${it.reg.coord?"":" · sem localização no mapa"}</div>
+          </div>
+        </label>`).join("")}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #DDE1EC;">
+        <input type="date" id="reg-data-${gi}" value="${_somarDias(tstr(),1)}" style="${est}"/>
+        <input type="time" id="reg-hora-${gi}" value="08:00" style="${est}" title="Hora da primeira visita (as próximas ficam 1 h depois)"/>
+        <select id="reg-tec-${gi}" style="${est}">${Object.keys(TEAMS).map(t=>`<option value="${t}">${TEAMS[t].name}</option>`).join("")}</select>
+        <button onclick="agendarRegiao(${gi})" class="btnp" style="font-size:12px;padding:8px 14px;">📅 Agendar marcadas</button>
+      </div>
+    </div>`).join("");
+};
+window.abrirRotaRegiao = function(gi){
+  const g = _regGrupos[gi]; if(!g) return;
+  const pontos = g.itens.filter(i=>i.marcado).map(i=> i.reg.coord ? i.reg.coord.lat+","+i.reg.coord.lon : (i.o.address||"")).filter(Boolean);
+  if(!pontos.length){ toast("Nenhuma OS marcada com endereço", false); return; }
+  const origem = SEDE_COORDS.lat+","+SEDE_COORDS.lon;
+  const destino = pontos[pontos.length-1];
+  const meio = pontos.slice(0,-1).slice(0,9); // Google Maps aceita até 9 paradas no link
+  const url = "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin="+encodeURIComponent(origem)+"&destination="+encodeURIComponent(destino)+(meio.length?"&waypoints="+encodeURIComponent(meio.join("|")):"");
+  window.open(url, "_blank");
+};
+window.agendarRegiao = async function(gi){
+  const g = _regGrupos[gi]; if(!g) return;
+  const sel = g.itens.filter(i=>i.marcado);
+  const data = document.getElementById("reg-data-"+gi).value;
+  const hora = document.getElementById("reg-hora-"+gi).value;
+  const tec = document.getElementById("reg-tec-"+gi).value;
+  if(!sel.length){ toast("Marque pelo menos uma OS", false); return; }
+  if(!data){ toast("Escolha a data", false); return; }
+  if(ehFeriado(new Date(data+"T12:00:00")) && !confirm("⚠️ "+dataBR(data)+" é feriado. Agendar mesmo assim?")) return;
+  const [hh, mm] = (hora||"").split(":").map(Number);
+  const p2 = n=>String(n).padStart(2,"0");
+  try{
+    const lote = writeBatch(db);
+    sel.forEach((it,i)=>{
+      const upd = {scheduledDate: data, team: tec};
+      if(hora){ const t = hh*60+mm+i*60; upd.scheduledStart = p2(Math.floor(t/60)%24)+":"+p2(t%60); }
+      upd.changeLog = (it.o.changeLog||[]).concat([{date: new Date().toLocaleString("pt-BR"), author: userProfile?userProfile.name:"", changes: ["Agendada pela agenda por região: "+dataBR(data)+(upd.scheduledStart?" às "+upd.scheduledStart:"")+" · "+TEAMS[tec].name]}]);
+      lote.update(doc(db,"ordens",it.o.id), upd);
+    });
+    await gravar(lote.commit());
+    toast("📅 "+sel.length+" OS agendada(s) para "+dataBR(data)+" · "+TEAMS[tec].name);
+    desenharAgendaRegiao();
+  }catch(e){
+    console.error("Agenda por região:", e);
+    toast("Erro ao agendar: "+(e.code||e.message), false);
+  }
+};
+
 onAuthStateChanged(auth, user => {
   if (user) {
     currentUser = user;
@@ -4409,6 +4887,7 @@ onAuthStateChanged(auth, user => {
     if (unsubOrders) unsubOrders();
     unsubOrders = onSnapshot(col, snap => {
       orders = snap.docs.map(d=>({id:d.id,...d.data()}));
+      _ordensCarregadas = true; setTimeout(gerarOSRecorrentes, 2000);
       setTimeout(recalcularDeslocamentosPendentes, 3000);
       if(typeof checkOSNotifications==="function") checkOSNotifications();
       autoEscalarCriticas();
@@ -4426,6 +4905,7 @@ onAuthStateChanged(auth, user => {
       checkContractAlerts();
       render();
       apagarDocsClientes();
+      _clientesCarregados = true; setTimeout(gerarOSRecorrentes, 2000);
     });
   } else {
     currentUser = null;
@@ -4739,7 +5219,8 @@ window.rRelatorios = function rRelatorios(){
   h+="<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px'>";
   h+="<div><div style='font-size:20px;font-weight:800;color:#1A2C7A'>Relatorio de Horas</div>";
   h+="<div style='font-size:12px;color:#8A95A8;margin-top:2px'>"+(pl[p]||"")+"</div></div>";
-  h+="<button onclick='exportRelPDF()' style='padding:8px 16px;border-radius:8px;border:none;background:#E03030;color:#fff;cursor:pointer;font-size:12px;font-weight:700;'>Exportar PDF</button></div>";
+  h+="<div style='display:flex;gap:8px;flex-wrap:wrap'><button onclick='abrirBackup()' style='padding:8px 16px;border-radius:8px;border:1px solid #B8E8CC;background:#EDFBF3;color:#1A9E4A;cursor:pointer;font-size:12px;font-weight:700;'>💾 Backup</button><button onclick='exportRelPDF()' style='padding:8px 16px;border-radius:8px;border:none;background:#E03030;color:#fff;cursor:pointer;font-size:12px;font-weight:700;'>Exportar PDF</button></div></div>";
+  h+=avisoBackupHtml().replace("margin-top:4px","margin:-8px 0 14px");
 
   h+="<div style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px'>";
   var pnames={diario:"Hoje",semanal:"Semana",mensal:"Mes",personalizado:"Personalizado"};
